@@ -80,7 +80,7 @@ const CommentsModal = ({ row, onClose, onLatest }) => {
   const refresh = async () => {
     const list = await followUpsApi.getComments(row.id);
     setItems(list);
-    onLatest(row.id, list[0]?.text || null);
+    onLatest(row.id, list);
   };
   const add = async () => {
     if (!text.trim()) return;
@@ -162,16 +162,17 @@ const FollowUpPage = () => {
   const [region, setRegion] = useState('');
   const [modal, setModal] = useState(null); // null | 'new' | row
   const [commentsRow, setCommentsRow] = useState(null);
-  const setLatest = (id, text) => setRows(prev => prev.map(r => r.id === id ? { ...r, comments: text } : r));
+  const setLatest = (id, list) => setRows(prev => prev.map(r => r.id === id ? { ...r, comments: list[0]?.text || null, history: list.slice(0, 3) } : r));
 
   useEffect(() => {
     followUpsApi.getAll().then(r => setRows(Array.isArray(r) ? r : [])).catch(e => setError(e.message || 'Could not load')).finally(() => setLoading(false));
   }, []);
 
   const regions = useMemo(() => [...new Set(rows.map(r => r.region).filter(Boolean))].sort(), [rows]);
+  const lastTs = (r) => new Date(r.history?.[0]?.createdAt || r.updatedAt || 0).getTime();
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase();
-    return rows.filter(r =>
+    return [...rows].sort((a, b) => lastTs(b) - lastTs(a)).filter(r =>
       (!region || r.region === region) &&
       (!s || [r.company, r.contactName, r.email, r.phone, r.commodity, r.notes, r.comments, r.region].some(v => (v || '').toLowerCase().includes(s))));
   }, [rows, q, region]);
@@ -213,7 +214,7 @@ const FollowUpPage = () => {
           <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1100 }}>
             <thead>
               <tr>
-                {['Region', 'Company', 'Commodity', 'Blue Book', 'Contact', 'Email', 'Phone', 'Notes', 'Latest comments', ''].map(h => <th key={h} style={th}>{h}</th>)}
+                {['Region', 'Company', 'Commodity', 'Blue Book', 'Contact', 'Email', 'Phone', 'Notes', 'Latest comments (newest first)', ''].map(h => <th key={h} style={th}>{h}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -228,10 +229,15 @@ const FollowUpPage = () => {
                   <td style={{ ...td, whiteSpace: 'nowrap' }}>{r.phone || '—'}</td>
                   <td style={{ ...td, minWidth: 140 }}>{r.notes || '—'}</td>
                   <td style={{ ...td, minWidth: 280, whiteSpace: 'pre-wrap' }}>
-                    {r.comments || '—'}
+                    {r.history?.length ? r.history.map(c => (
+                      <div key={c.id} style={{ marginBottom: 6 }}>
+                        <strong style={{ fontSize: '0.72rem', color: 'var(--text-muted)' }}>{new Date(c.createdAt).toLocaleDateString()}</strong>{' '}
+                        {c.text}
+                      </div>
+                    )) : (r.comments || '—')}
                     <div style={{ marginTop: 6 }}>
                       <button className="btn btn-glass" style={{ padding: '3px 10px', fontSize: '0.72rem' }} onClick={() => setCommentsRow(r)}>
-                        <MessageSquare size={12} /> History / add
+                        <MessageSquare size={12} /> All / add
                       </button>
                     </div>
                   </td>

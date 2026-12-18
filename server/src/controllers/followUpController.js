@@ -26,7 +26,11 @@ const scope = (req) => (req.companyId ? { companyId: req.companyId } : {});
 
 export const getFollowUps = async (req, res) => {
   try {
-    res.json(await prisma.followUp.findMany({ where: scope(req), orderBy: { updatedAt: 'desc' } }));
+    res.json(await prisma.followUp.findMany({
+      where: scope(req),
+      orderBy: { updatedAt: 'desc' },
+      include: { history: { orderBy: { createdAt: 'desc' }, take: 3 } }, // newest 3 comments for the table
+    }));
   } catch (err) { res.status(500).json({ error: err.message }); }
 };
 
