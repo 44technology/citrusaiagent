@@ -22,7 +22,6 @@ model Company {
   purchaseOrders PurchaseOrder[]
   vendorPackages VendorPackage[]
   orderRequests  OrderRequest[]
-  followUps      FollowUp[]
 }
 
 model Contact {
@@ -73,6 +72,7 @@ model Contact {
   invoices       Invoice[]
   programs       CustomerProgram[]
   orderRequests  OrderRequest[]
+  followUps      FollowUp[]
 }
 
 // A customer can run several trading programs over time — e.g. Orange from
