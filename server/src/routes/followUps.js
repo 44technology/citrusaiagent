@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getFollowUps, createFollowUp, updateFollowUp, deleteFollowUp } from '../controllers/followUpController.js';
+import { getFollowUps, createFollowUp, updateFollowUp, deleteFollowUp, getComments, addComment, deleteComment } from '../controllers/followUpController.js';
 
 // Admin-only: every route of this tracker (read and write) is limited to admin / super admin.
 const adminOnly = (req, res, next) =>
@@ -11,5 +11,8 @@ router.get('/', getFollowUps);
 router.post('/', createFollowUp);
 router.patch('/:id', updateFollowUp);
 router.delete('/:id', deleteFollowUp);
+router.get('/:id/comments', getComments);
+router.post('/:id/comments', addComment);
+router.delete('/:id/comments/:cid', deleteComment);
 
 export default router;

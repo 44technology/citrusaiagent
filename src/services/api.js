@@ -163,6 +163,9 @@ export const followUpsApi = {
   create: (data) => request('/follow-ups', { method: 'POST', body: JSON.stringify(data) }),
   update: (id, data) => request(`/follow-ups/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
   delete: (id) => request(`/follow-ups/${id}`, { method: 'DELETE' }),
+  getComments: (id) => request(`/follow-ups/${id}/comments`),
+  addComment: (id, text, date) => request(`/follow-ups/${id}/comments`, { method: 'POST', body: JSON.stringify({ text, date }) }),
+  deleteComment: (id, cid) => request(`/follow-ups/${id}/comments/${cid}`, { method: 'DELETE' }),
 };
 
 // ─── Carriers (Trucking + Shipping Lines) ────────────

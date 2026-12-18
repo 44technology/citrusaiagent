@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { ClipboardList, Plus, Search, X, Loader2, Edit3, Trash2 } from 'lucide-react';
+import { ClipboardList, Plus, Search, X, Loader2, Edit3, Trash2, MessageSquare } from 'lucide-react';
 import { followUpsApi } from '../services/api';
 
-const EMPTY = { region: '', company: '', commodity: '', blueBook: '', contactName: '', email: '', phone: '', notes: '', comments: '' };
+const today = () => new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD, local
+const EMPTY = { region: '', company: '', commodity: '', blueBook: '', contactName: '', email: '', phone: '', notes: '', comments: '', commentDate: '' };
 
 const Label = ({ children }) => (
   <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>{children}</label>
@@ -17,7 +18,7 @@ const FollowUpModal = ({ row, onClose, onSaved }) => {
     if (!form.company.trim()) { alert('Company is required'); return; }
     setSaving(true);
     try {
-      const saved = row ? await followUpsApi.update(row.id, form) : await followUpsApi.create(form);
+      const saved = row ? await followUpsApi.update(row.id, form) : await followUpsApi.create({ ...form, commentDate: form.commentDate || today() });
       onSaved(saved);
     } catch (e) { alert(e.message || 'Could not save'); }
     finally { setSaving(false); }
@@ -40,10 +41,15 @@ const FollowUpModal = ({ row, onClose, onSaved }) => {
             <div><Label>PHONE</Label><input className="ui-input" value={form.phone} onChange={e => set('phone', e.target.value)} /></div>
             <div style={{ gridColumn: '1 / -1' }}><Label>EMAIL</Label><input type="email" className="ui-input" value={form.email} onChange={e => set('email', e.target.value)} /></div>
             <div style={{ gridColumn: '1 / -1' }}><Label>NOTES</Label><input className="ui-input" placeholder="e.g. Partial citrus interest" value={form.notes} onChange={e => set('notes', e.target.value)} /></div>
-            <div style={{ gridColumn: '1 / -1' }}>
-              <Label>LATEST COMMENTS</Label>
-              <textarea className="ui-input" rows={5} style={{ width: '100%', resize: 'vertical' }} value={form.comments} onChange={e => set('comments', e.target.value)} />
-            </div>
+            {!row && (
+              <>
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <Label>FIRST COMMENT</Label>
+                  <textarea className="ui-input" rows={4} style={{ width: '100%', resize: 'vertical' }} value={form.comments} onChange={e => set('comments', e.target.value)} />
+                </div>
+                <div><Label>COMMENT DATE</Label><input type="date" className="ui-input" max={today()} value={form.commentDate} onChange={e => set('commentDate', e.target.value)} /></div>
+              </>
+            )}
           </div>
           <div style={{ display: 'flex', gap: 10 }}>
             <button className="btn btn-glass" style={{ flex: 1 }} onClick={onClose}>Cancel</button>
@@ -51,6 +57,70 @@ const FollowUpModal = ({ row, onClose, onSaved }) => {
               {saving ? <><Loader2 size={16} className="animate-spin" /> Saving…</> : row ? 'Save changes' : 'Add'}
             </button>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const CommentsModal = ({ row, onClose, onLatest }) => {
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [text, setText] = useState('');
+  const [date, setDate] = useState(today());
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    followUpsApi.getComments(row.id).then(setItems).catch(e => alert(e.message || 'Could not load')).finally(() => setLoading(false));
+  }, [row.id]);
+
+  const refresh = async () => {
+    const list = await followUpsApi.getComments(row.id);
+    setItems(list);
+    onLatest(row.id, list[0]?.text || null);
+  };
+  const add = async () => {
+    if (!text.trim()) return;
+    setSaving(true);
+    try { await followUpsApi.addComment(row.id, text, date); setText(''); setDate(today()); await refresh(); }
+    catch (e) { alert(e.message || 'Could not add'); }
+    finally { setSaving(false); }
+  };
+  const del = async (c) => {
+    if (!window.confirm('Delete this comment?')) return;
+    try { await followUpsApi.deleteComment(row.id, c.id); await refresh(); } catch (e) { alert(e.message || 'Could not delete'); }
+  };
+
+  return (
+    <div className="modal-overlay">
+      <div className="modal-content glass-panel" style={{ maxWidth: 640, padding: 0, maxHeight: '90vh', display: 'flex', flexDirection: 'column' }} onClick={e => e.stopPropagation()}>
+        <div className="modal-header" style={{ padding: '18px 24px', borderBottom: '1px solid var(--border-glass-light)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h3 style={{ margin: 0 }}>{row.company} — comments</h3>
+          <button className="icon-btn" onClick={onClose}><X size={18} /></button>
+        </div>
+        <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 14, overflowY: 'auto' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <textarea className="ui-input" rows={3} placeholder="Add a comment…" style={{ width: '100%', resize: 'vertical' }} value={text} onChange={e => setText(e.target.value)} />
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+              <input type="date" className="ui-input" max={today()} value={date} onChange={e => setDate(e.target.value)} style={{ width: 170 }} />
+              <div style={{ flex: 1 }} />
+              <button className="btn btn-primary" onClick={add} disabled={saving || !text.trim()}>
+                {saving ? <Loader2 size={14} className="animate-spin" /> : <><Plus size={14} /> Add comment</>}
+              </button>
+            </div>
+          </div>
+          {loading ? <Loader2 size={16} className="animate-spin" /> : items.length === 0 ? (
+            <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>No comments yet.</div>
+          ) : items.map(c => (
+            <div key={c.id} style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 8, padding: '10px 12px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.72rem', color: 'var(--text-muted)', marginBottom: 4 }}>
+                <strong>{new Date(c.createdAt).toLocaleDateString()}</strong>{c.author ? ` · ${c.author}` : ''}
+                <div style={{ flex: 1 }} />
+                <button className="icon-btn" title="Delete" onClick={() => del(c)}><Trash2 size={12} /></button>
+              </div>
+              <div style={{ fontSize: '0.85rem', whiteSpace: 'pre-wrap' }}>{c.text}</div>
+            </div>
+          ))}
         </div>
       </div>
     </div>
@@ -67,6 +137,8 @@ const FollowUpPage = () => {
   const [q, setQ] = useState('');
   const [region, setRegion] = useState('');
   const [modal, setModal] = useState(null); // null | 'new' | row
+  const [commentsRow, setCommentsRow] = useState(null);
+  const setLatest = (id, text) => setRows(prev => prev.map(r => r.id === id ? { ...r, comments: text } : r));
 
   useEffect(() => {
     followUpsApi.getAll().then(r => setRows(Array.isArray(r) ? r : [])).catch(e => setError(e.message || 'Could not load')).finally(() => setLoading(false));
@@ -133,8 +205,10 @@ const FollowUpPage = () => {
                   <td style={{ ...td, minWidth: 140 }}>{r.notes || '—'}</td>
                   <td style={{ ...td, minWidth: 280, whiteSpace: 'pre-wrap' }}>
                     {r.comments || '—'}
-                    <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', marginTop: 4 }}>
-                      {r.updatedBy ? `${r.updatedBy} · ` : ''}{r.updatedAt ? new Date(r.updatedAt).toLocaleDateString() : ''}
+                    <div style={{ marginTop: 6 }}>
+                      <button className="btn btn-glass" style={{ padding: '3px 10px', fontSize: '0.72rem' }} onClick={() => setCommentsRow(r)}>
+                        <MessageSquare size={12} /> History / add
+                      </button>
                     </div>
                   </td>
                   <td style={{ ...td, whiteSpace: 'nowrap' }}>
@@ -148,6 +222,7 @@ const FollowUpPage = () => {
         </div>
       )}
 
+      {commentsRow && <CommentsModal row={commentsRow} onClose={() => setCommentsRow(null)} onLatest={setLatest} />}
       {modal && <FollowUpModal row={modal === 'new' ? null : modal} onClose={() => setModal(null)} onSaved={onSaved} />}
     </div>
   );
