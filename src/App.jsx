@@ -20,6 +20,7 @@ import CarriersPage from './pages/CarriersPage';
 import ProductsPage from './pages/ProductsPage';
 import OrderRequestsPage from './pages/OrderRequestsPage';
 import MarketDataPage from './pages/MarketDataPage';
+import FollowUpPage from './pages/FollowUpPage';
 import PublicOrderRequestPage from './pages/PublicOrderRequestPage';
 
 // Protected Route Component
@@ -35,7 +36,7 @@ const TAB_TO_PATH = {
   products: '/products',
   orderRequests: '/order-requests',
   accounting: '/accounting', outreach: '/outreach', documents: '/documents',
-  analytics: '/pl', market: '/market', settings: '/settings',
+  analytics: '/pl', market: '/market', followups: '/follow-ups', settings: '/settings',
 };
 const PATH_TO_TAB = Object.fromEntries(Object.entries(TAB_TO_PATH).map(([k, v]) => [v, k]));
 
@@ -52,6 +53,8 @@ function AppInner({ isAuthenticated, selectedCompany, handleLogout, handleSwitch
   try { role = JSON.parse(localStorage.getItem('citrus_user') || '{}').role || ''; } catch { /* ignore */ }
   const isMarketRole = role === 'market' || role.startsWith('market ');
   if (isMarketRole && activeTab !== 'market') return <Navigate to="/market" replace />;
+  // Follow-up tracker is admin-only (the server enforces this too)
+  if (activeTab === 'followups' && !['admin', 'super admin'].includes(role)) return <Navigate to="/leads" replace />;
 
   return (
     <>
@@ -95,6 +98,7 @@ function AppInner({ isAuthenticated, selectedCompany, handleLogout, handleSwitch
             {activeTab === 'outreach' && <OutreachPage />}
             {activeTab === 'analytics' && <PLPage selectedCompany={selectedCompany} />}
             {activeTab === 'market' && <MarketDataPage />}
+            {activeTab === 'followups' && <FollowUpPage />}
             {activeTab === 'settings' && <SettingsPage />}
           </div>
         </main>

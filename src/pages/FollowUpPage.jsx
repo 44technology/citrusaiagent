@@ -1,0 +1,156 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { ClipboardList, Plus, Search, X, Loader2, Edit3, Trash2 } from 'lucide-react';
+import { followUpsApi } from '../services/api';
+
+const EMPTY = { region: '', company: '', commodity: '', blueBook: '', contactName: '', email: '', phone: '', notes: '', comments: '' };
+
+const Label = ({ children }) => (
+  <label style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>{children}</label>
+);
+
+const FollowUpModal = ({ row, onClose, onSaved }) => {
+  const [form, setForm] = useState(row ? { ...EMPTY, ...Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v ?? ''])) } : EMPTY);
+  const [saving, setSaving] = useState(false);
+  const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
+
+  const save = async () => {
+    if (!form.company.trim()) { alert('Company is required'); return; }
+    setSaving(true);
+    try {
+      const saved = row ? await followUpsApi.update(row.id, form) : await followUpsApi.create(form);
+      onSaved(saved);
+    } catch (e) { alert(e.message || 'Could not save'); }
+    finally { setSaving(false); }
+  };
+
+  return (
+    <div className="modal-overlay">
+      <div className="modal-content glass-panel" style={{ maxWidth: 640, padding: 0, maxHeight: '90vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
+        <div className="modal-header" style={{ padding: '18px 24px', borderBottom: '1px solid var(--border-glass-light)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <h3 style={{ margin: 0 }}>{row ? 'Edit follow-up' : 'Add follow-up'}</h3>
+          <button className="icon-btn" onClick={onClose}><X size={18} /></button>
+        </div>
+        <div style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div><Label>COMPANY *</Label><input className="ui-input" value={form.company} onChange={e => set('company', e.target.value)} /></div>
+            <div><Label>REGION</Label><input className="ui-input" placeholder="US, Canada East…" value={form.region} onChange={e => set('region', e.target.value)} /></div>
+            <div><Label>COMMODITY</Label><input className="ui-input" placeholder="Citrus, Grapes" value={form.commodity} onChange={e => set('commodity', e.target.value)} /></div>
+            <div><Label>BLUE BOOK SCORE</Label><input type="number" className="ui-input" value={form.blueBook} onChange={e => set('blueBook', e.target.value)} /></div>
+            <div><Label>CONTACT</Label><input className="ui-input" value={form.contactName} onChange={e => set('contactName', e.target.value)} /></div>
+            <div><Label>PHONE</Label><input className="ui-input" value={form.phone} onChange={e => set('phone', e.target.value)} /></div>
+            <div style={{ gridColumn: '1 / -1' }}><Label>EMAIL</Label><input type="email" className="ui-input" value={form.email} onChange={e => set('email', e.target.value)} /></div>
+            <div style={{ gridColumn: '1 / -1' }}><Label>NOTES</Label><input className="ui-input" placeholder="e.g. Partial citrus interest" value={form.notes} onChange={e => set('notes', e.target.value)} /></div>
+            <div style={{ gridColumn: '1 / -1' }}>
+              <Label>LATEST COMMENTS</Label>
+              <textarea className="ui-input" rows={5} style={{ width: '100%', resize: 'vertical' }} value={form.comments} onChange={e => set('comments', e.target.value)} />
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button className="btn btn-glass" style={{ flex: 1 }} onClick={onClose}>Cancel</button>
+            <button className="btn btn-primary" style={{ flex: 2 }} onClick={save} disabled={saving}>
+              {saving ? <><Loader2 size={16} className="animate-spin" /> Saving…</> : row ? 'Save changes' : 'Add'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const th = { padding: '10px 12px', textAlign: 'left', fontSize: '0.72rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', whiteSpace: 'nowrap', borderBottom: '1px solid var(--border-glass-light)' };
+const td = { padding: '10px 12px', fontSize: '0.85rem', verticalAlign: 'top', borderBottom: '1px solid var(--border-glass-light)' };
+
+const FollowUpPage = () => {
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [q, setQ] = useState('');
+  const [region, setRegion] = useState('');
+  const [modal, setModal] = useState(null); // null | 'new' | row
+
+  useEffect(() => {
+    followUpsApi.getAll().then(r => setRows(Array.isArray(r) ? r : [])).catch(e => setError(e.message || 'Could not load')).finally(() => setLoading(false));
+  }, []);
+
+  const regions = useMemo(() => [...new Set(rows.map(r => r.region).filter(Boolean))].sort(), [rows]);
+  const shown = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return rows.filter(r =>
+      (!region || r.region === region) &&
+      (!s || [r.company, r.contactName, r.email, r.phone, r.commodity, r.notes, r.comments, r.region].some(v => (v || '').toLowerCase().includes(s))));
+  }, [rows, q, region]);
+
+  const onSaved = (saved) => {
+    setRows(prev => [saved, ...prev.filter(r => r.id !== saved.id)]);
+    setModal(null);
+  };
+  const remove = async (r) => {
+    if (!window.confirm(`Delete "${r.company}"?`)) return;
+    try { await followUpsApi.delete(r.id); setRows(prev => prev.filter(x => x.id !== r.id)); } catch (e) { alert(e.message || 'Could not delete'); }
+  };
+
+  return (
+    <div className="glass-panel" style={{ padding: 24 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
+        <h3 style={{ margin: 0, fontSize: '1.15rem', display: 'flex', alignItems: 'center', gap: 8 }}><ClipboardList size={18} className="text-orange" /> Follow-ups</h3>
+        <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>{shown.length} / {rows.length}</span>
+        <div style={{ flex: 1 }} />
+        <div style={{ position: 'relative' }}>
+          <Search size={14} style={{ position: 'absolute', left: 10, top: 11, color: 'var(--text-muted)' }} />
+          <input className="ui-input" style={{ paddingLeft: 30, width: 240 }} placeholder="Search company, contact, notes…" value={q} onChange={e => setQ(e.target.value)} />
+        </div>
+        <select className="ui-select" value={region} onChange={e => setRegion(e.target.value)}>
+          <option value="">All regions</option>
+          {regions.map(r => <option key={r} value={r}>{r}</option>)}
+        </select>
+        <button className="btn btn-primary" onClick={() => setModal('new')}><Plus size={14} /> Add</button>
+      </div>
+
+      {loading ? (
+        <div style={{ padding: 32, textAlign: 'center', color: 'var(--text-muted)' }}><Loader2 size={18} className="animate-spin" /></div>
+      ) : error ? (
+        <div style={{ padding: 24, color: '#ef4444' }}>{error}</div>
+      ) : shown.length === 0 ? (
+        <div style={{ padding: 32, textAlign: 'center', color: 'var(--text-muted)' }}>{rows.length ? 'No matches.' : 'No follow-ups yet. Click Add.'}</div>
+      ) : (
+        <div style={{ overflowX: 'auto' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 1100 }}>
+            <thead>
+              <tr>
+                {['Region', 'Company', 'Commodity', 'Blue Book', 'Contact', 'Email', 'Phone', 'Notes', 'Latest comments', ''].map(h => <th key={h} style={th}>{h}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map(r => (
+                <tr key={r.id}>
+                  <td style={td}>{r.region || '—'}</td>
+                  <td style={{ ...td, fontWeight: 700 }}>{r.company}</td>
+                  <td style={td}>{r.commodity || '—'}</td>
+                  <td style={td}>{r.blueBook ?? '—'}</td>
+                  <td style={td}>{r.contactName || '—'}</td>
+                  <td style={td}>{r.email ? <a href={`mailto:${r.email}`} style={{ color: '#38bdf8' }}>{r.email}</a> : '—'}</td>
+                  <td style={{ ...td, whiteSpace: 'nowrap' }}>{r.phone || '—'}</td>
+                  <td style={{ ...td, minWidth: 140 }}>{r.notes || '—'}</td>
+                  <td style={{ ...td, minWidth: 280, whiteSpace: 'pre-wrap' }}>
+                    {r.comments || '—'}
+                    <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', marginTop: 4 }}>
+                      {r.updatedBy ? `${r.updatedBy} · ` : ''}{r.updatedAt ? new Date(r.updatedAt).toLocaleDateString() : ''}
+                    </div>
+                  </td>
+                  <td style={{ ...td, whiteSpace: 'nowrap' }}>
+                    <button className="icon-btn" title="Edit" onClick={() => setModal(r)}><Edit3 size={14} /></button>
+                    <button className="icon-btn" title="Delete" onClick={() => remove(r)}><Trash2 size={14} /></button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {modal && <FollowUpModal row={modal === 'new' ? null : modal} onClose={() => setModal(null)} onSaved={onSaved} />}
+    </div>
+  );
+};
+
+export default FollowUpPage;

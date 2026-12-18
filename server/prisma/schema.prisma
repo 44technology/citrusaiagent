@@ -561,3 +561,24 @@ model OrderRequest {
   tenant       Company?  @relation(fields: [companyId], references: [id], onDelete: SetNull)
   contact      Contact   @relation(fields: [contactId], references: [id], onDelete: Cascade)
 }
+
+// Sales follow-up tracker (admin-only): one row per prospect with notes and latest comments.
+model FollowUp {
+  id           String   @id @default(uuid())
+  region       String?  // e.g. "US", "Canada East"
+  company      String
+  commodity    String?  // e.g. "Citrus, Grapes"
+  blueBook     Int?     // Blue Book score
+  contactName  String?
+  email        String?
+  phone        String?
+  notes        String?
+  comments     String?  // latest comments
+  companyId    String?  // portal tenant (Sweet Fresh / WFT)
+  createdBy    String?
+  updatedBy    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([companyId])
+}

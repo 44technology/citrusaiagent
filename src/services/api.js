@@ -157,6 +157,14 @@ export const customerProgramsApi = {
   delete: (id) => request(`/customer-programs/${id}`, { method: 'DELETE' }),
 };
 
+// ─── Follow-up tracker (admin only) ──────────────────
+export const followUpsApi = {
+  getAll: () => request('/follow-ups'),
+  create: (data) => request('/follow-ups', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id, data) => request(`/follow-ups/${id}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  delete: (id) => request(`/follow-ups/${id}`, { method: 'DELETE' }),
+};
+
 // ─── Carriers (Trucking + Shipping Lines) ────────────
 export const carriersApi = {
   getAll: () => request('/carriers'),
