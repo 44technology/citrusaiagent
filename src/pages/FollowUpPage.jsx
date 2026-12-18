@@ -69,6 +69,9 @@ const CommentsModal = ({ row, onClose, onLatest }) => {
   const [text, setText] = useState('');
   const [date, setDate] = useState(today());
   const [saving, setSaving] = useState(false);
+  const [editId, setEditId] = useState(null);
+  const [editText, setEditText] = useState('');
+  const [editDate, setEditDate] = useState('');
 
   useEffect(() => {
     followUpsApi.getComments(row.id).then(setItems).catch(e => alert(e.message || 'Could not load')).finally(() => setLoading(false));
@@ -85,6 +88,12 @@ const CommentsModal = ({ row, onClose, onLatest }) => {
     try { await followUpsApi.addComment(row.id, text, date); setText(''); setDate(today()); await refresh(); }
     catch (e) { alert(e.message || 'Could not add'); }
     finally { setSaving(false); }
+  };
+  const startEdit = (c) => { setEditId(c.id); setEditText(c.text); setEditDate(new Date(c.createdAt).toLocaleDateString('en-CA')); };
+  const saveEdit = async () => {
+    if (!editText.trim()) return;
+    try { await followUpsApi.updateComment(row.id, editId, { text: editText, date: editDate }); setEditId(null); await refresh(); }
+    catch (e) { alert(e.message || 'Could not save'); }
   };
   const del = async (c) => {
     if (!window.confirm('Delete this comment?')) return;
@@ -113,12 +122,27 @@ const CommentsModal = ({ row, onClose, onLatest }) => {
             <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>No comments yet.</div>
           ) : items.map(c => (
             <div key={c.id} style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 8, padding: '10px 12px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.72rem', color: 'var(--text-muted)', marginBottom: 4 }}>
-                <strong>{new Date(c.createdAt).toLocaleDateString()}</strong>{c.author ? ` · ${c.author}` : ''}
-                <div style={{ flex: 1 }} />
-                <button className="icon-btn" title="Delete" onClick={() => del(c)}><Trash2 size={12} /></button>
-              </div>
-              <div style={{ fontSize: '0.85rem', whiteSpace: 'pre-wrap' }}>{c.text}</div>
+              {editId === c.id ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <textarea className="ui-input" rows={3} style={{ width: '100%', resize: 'vertical' }} value={editText} onChange={e => setEditText(e.target.value)} />
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                    <input type="date" className="ui-input" max={today()} value={editDate} onChange={e => setEditDate(e.target.value)} style={{ width: 170 }} />
+                    <div style={{ flex: 1 }} />
+                    <button className="btn btn-glass" onClick={() => setEditId(null)}>Cancel</button>
+                    <button className="btn btn-primary" onClick={saveEdit} disabled={!editText.trim() || !editDate}>Save</button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.72rem', color: 'var(--text-muted)', marginBottom: 4 }}>
+                    <strong>{new Date(c.createdAt).toLocaleDateString()}</strong>{c.author ? ` · ${c.author}` : ''}
+                    <div style={{ flex: 1 }} />
+                    <button className="icon-btn" title="Edit date / text" onClick={() => startEdit(c)}><Edit3 size={12} /></button>
+                    <button className="icon-btn" title="Delete" onClick={() => del(c)}><Trash2 size={12} /></button>
+                  </div>
+                  <div style={{ fontSize: '0.85rem', whiteSpace: 'pre-wrap' }}>{c.text}</div>
+                </>
+              )}
             </div>
           ))}
         </div>

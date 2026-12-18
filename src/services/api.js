@@ -165,6 +165,7 @@ export const followUpsApi = {
   delete: (id) => request(`/follow-ups/${id}`, { method: 'DELETE' }),
   getComments: (id) => request(`/follow-ups/${id}/comments`),
   addComment: (id, text, date) => request(`/follow-ups/${id}/comments`, { method: 'POST', body: JSON.stringify({ text, date }) }),
+  updateComment: (id, cid, data) => request(`/follow-ups/${id}/comments/${cid}`, { method: 'PATCH', body: JSON.stringify(data) }),
   deleteComment: (id, cid) => request(`/follow-ups/${id}/comments/${cid}`, { method: 'DELETE' }),
 };
 

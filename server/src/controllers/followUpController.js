@@ -102,3 +102,29 @@ export const deleteComment = async (req, res) => {
     res.json({ ok: true, latest: latest ? latest.text : null });
   } catch (err) { res.status(500).json({ error: err.message }); }
 };
+
+// PATCH: change a comment's date and/or text (e.g. fix the date of an imported comment)
+export const updateComment = async (req, res) => {
+  try {
+    if (!(await ownRow(req))) return res.status(404).json({ error: 'Not found' });
+    const c = await prisma.followUpComment.findFirst({ where: { id: req.params.cid, followUpId: req.params.id }, select: { id: true } });
+    if (!c) return res.status(404).json({ error: 'Not found' });
+    const data = {};
+    if (req.body.text !== undefined) {
+      const text = txt(req.body.text);
+      if (!text) return res.status(400).json({ error: 'Comment is empty' });
+      data.text = text;
+    }
+    if (req.body.date !== undefined) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(String(req.body.date))) return res.status(400).json({ error: 'Invalid date' });
+      const d = new Date(`${req.body.date}T12:00:00`);
+      if (Number.isNaN(d.getTime()) || d > new Date()) return res.status(400).json({ error: 'Invalid date' });
+      data.createdAt = d;
+    }
+    if (!Object.keys(data).length) return res.status(400).json({ error: 'Nothing to update' });
+    await prisma.followUpComment.update({ where: { id: c.id }, data });
+    const latest = await prisma.followUpComment.findFirst({ where: { followUpId: req.params.id }, orderBy: { createdAt: 'desc' } });
+    await prisma.followUp.update({ where: { id: req.params.id }, data: { comments: latest ? latest.text : null, updatedBy: req.user?.username || null } });
+    res.json({ ok: true, latest: latest ? latest.text : null });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+};
