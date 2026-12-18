@@ -26,7 +26,7 @@ const Sidebar = ({ activeTab, setActiveTab, onLogout, company, onSwitchCompany, 
     { id: 'documents',  label: 'Documents',  icon: FolderOpen },
     { id: 'analytics',  label: 'P&L',        icon: BarChart3 },
     { id: 'market',     label: 'Market Data', icon: TrendingUp },
-    { id: 'followups',  label: 'Follow-ups', icon: ClipboardList, adminOnly: true },
+    { id: 'followups',  label: 'Follow-ups', icon: ClipboardList, internalOnly: true },
     { id: 'settings',   label: 'Settings',   icon: Settings },
   ];
 
@@ -139,7 +139,7 @@ const Sidebar = ({ activeTab, setActiveTab, onLogout, company, onSwitchCompany, 
       </div>
 
       <nav className="sidebar-nav">
-        {menuItems.filter(item => !(item.adminOnly && !['admin', 'super admin'].includes(userRole))).filter(item => !(userRole === 'market' || String(userRole).startsWith('market ')) || item.id === 'market').map((item) => {
+        {menuItems.filter(item => !(item.internalOnly && userRole === 'customer')).filter(item => !(userRole === 'market' || String(userRole).startsWith('market ')) || item.id === 'market').map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
           const color = activeCompany.color;

@@ -3,7 +3,7 @@ import { ArrowLeft, User, Phone, Mail, DollarSign, Globe, Calendar, FileText, Ch
 import CampaignSettings from './CampaignSettings';
 import AddShipmentModal from './AddShipmentModal';
 import OrderModal from './OrderModal';
-import { contactsApi, campaignApi, shipmentsApi, ordersApi, customerProgramsApi } from '../services/api';
+import { contactsApi, campaignApi, shipmentsApi, ordersApi, customerProgramsApi, followUpsApi } from '../services/api';
 import { PRODUCTS } from '../constants/products';
 
 const CATEGORY_OPTIONS = ['Cat 1', 'Cat 1.5', 'Cat 2'];
@@ -11,6 +11,7 @@ const CATEGORY_OPTIONS = ['Cat 1', 'Cat 1.5', 'Cat 2'];
 
 const ContactDetail = ({ contact, onBack, onPromote, onRefresh }) => {
   const isSuperAdmin = (() => { try { return JSON.parse(localStorage.getItem('citrus_user') || '{}').role === 'super admin'; } catch { return false; } })();
+  const [followUps, setFollowUps] = useState([]);
   const [note, setNote] = useState('');
   const [notesList, setNotesList] = useState([]);
   const [isRunning, setIsRunning] = useState(false);
@@ -43,6 +44,9 @@ const ContactDetail = ({ contact, onBack, onPromote, onRefresh }) => {
     loadPersons();
     loadPrograms();
   }, [contact]);
+
+  // Follow-up conversations linked to this lead/customer (internal staff; empty for accounts without access)
+  useEffect(() => { followUpsApi.getByContact(contact.id).then(r => setFollowUps(Array.isArray(r) ? r : [])).catch(() => setFollowUps([])); }, [contact.id]);
 
   const loadPrograms = async () => {
     try {
@@ -545,6 +549,28 @@ const ContactDetail = ({ contact, onBack, onPromote, onRefresh }) => {
               })}
             </div>
           </div>
+
+          {/* Linked follow-up conversations */}
+          {followUps.length > 0 && (
+            <div className="glass-panel" style={{ padding: '24px' }}>
+              <h3 style={{ fontSize: '1.1rem', margin: '0 0 12px', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <FileText size={18} className="text-orange" /> Follow-up history
+              </h3>
+              {followUps.map(f => (
+                <div key={f.id} style={{ marginBottom: 14 }}>
+                  <div style={{ fontSize: '0.8rem', fontWeight: 700, marginBottom: 6 }}>
+                    {f.company} <span style={{ color: 'var(--text-muted)', fontWeight: 500 }}>· {f.stage}{f.notes ? ` · ${f.notes}` : ''}</span>
+                  </div>
+                  {f.history.length === 0 ? <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>No comments.</div> : f.history.map(c => (
+                    <div key={c.id} style={{ background: 'rgba(255,255,255,0.04)', borderRadius: 8, padding: '8px 12px', marginBottom: 6 }}>
+                      <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}><strong>{new Date(c.createdAt).toLocaleDateString()}</strong>{c.author ? ` · ${c.author}` : ''}</div>
+                      <div style={{ fontSize: '0.84rem', whiteSpace: 'pre-wrap' }}>{c.text}</div>
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Trading Programs */}
           <div className="glass-panel" style={{ padding: '24px' }}>

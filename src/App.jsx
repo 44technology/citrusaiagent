@@ -53,8 +53,8 @@ function AppInner({ isAuthenticated, selectedCompany, handleLogout, handleSwitch
   try { role = JSON.parse(localStorage.getItem('citrus_user') || '{}').role || ''; } catch { /* ignore */ }
   const isMarketRole = role === 'market' || role.startsWith('market ');
   if (isMarketRole && activeTab !== 'market') return <Navigate to="/market" replace />;
-  // Follow-up tracker is admin-only (the server enforces this too)
-  if (activeTab === 'followups' && !['admin', 'super admin'].includes(role)) return <Navigate to="/leads" replace />;
+  // Follow-ups: internal staff only, never customer-portal or market accounts (the server enforces this too)
+  if (activeTab === 'followups' && (role === 'customer' || isMarketRole)) return <Navigate to="/leads" replace />;
 
   return (
     <>

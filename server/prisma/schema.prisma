@@ -22,6 +22,7 @@ model Company {
   purchaseOrders PurchaseOrder[]
   vendorPackages VendorPackage[]
   orderRequests  OrderRequest[]
+  followUps      FollowUp[]
 }
 
 model Contact {
@@ -574,6 +575,9 @@ model FollowUp {
   phone        String?
   notes        String?
   comments     String?  // latest comments
+  stage        String   @default("Prospecting") // Prospecting | Interested | Offer sent | Won | Lost
+  contactId    String?  // linked Lead / Customer
+  contact      Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
   companyId    String?  // portal tenant (Sweet Fresh / WFT)
   createdBy    String?
   updatedBy    String?
@@ -582,6 +586,7 @@ model FollowUp {
   history      FollowUpComment[]
 
   @@index([companyId])
+  @@index([contactId])
 }
 
 // Dated comment history for a follow-up row (FollowUp.comments mirrors the newest one).

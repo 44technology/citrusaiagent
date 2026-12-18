@@ -22,6 +22,18 @@ const commentDate = (v) => {
   return d;
 };
 
+const STAGES = ['Prospecting', 'Interested', 'Offer sent', 'Won', 'Lost'];
+const contactInclude = { contact: { select: { id: true, name: true, type: true } } };
+
+// Linked contact must exist in the same portal company
+const resolveContactId = async (req, v) => {
+  if (v === undefined) return undefined;          // not sent -> leave as is
+  if (!v) return null;                            // cleared
+  const c = await prisma.contact.findFirst({ where: { id: String(v), ...(req.companyId ? { companyId: req.companyId } : {}) }, select: { id: true } });
+  if (!c) throw Object.assign(new Error('Linked contact not found'), { status: 400 });
+  return c.id;
+};
+
 const scope = (req) => (req.companyId ? { companyId: req.companyId } : {});
 
 export const getFollowUps = async (req, res) => {
@@ -29,7 +41,7 @@ export const getFollowUps = async (req, res) => {
     res.json(await prisma.followUp.findMany({
       where: scope(req),
       orderBy: { updatedAt: 'desc' },
-      include: { history: { orderBy: { createdAt: 'desc' }, take: 3 } }, // newest 3 comments for the table
+      include: { history: { orderBy: { createdAt: 'desc' }, take: 3 }, ...contactInclude }, // newest 3 comments for the table
     }));
   } catch (err) { res.status(500).json({ error: err.message }); }
 };
@@ -39,15 +51,17 @@ export const createFollowUp = async (req, res) => {
     const data = fields(req.body);
     if (!data.company) return res.status(400).json({ error: 'Company is required' });
     const first = txt(req.body.comments);
+    const contactId = await resolveContactId(req, req.body.contactId);
+    const stage = STAGES.includes(req.body.stage) ? req.body.stage : 'Prospecting';
     const who = req.user?.username || null;
     const row = await prisma.followUp.create({
       data: {
-        ...data, comments: first, companyId: req.companyId || null, createdBy: who, updatedBy: who,
+        ...data, stage, contactId: contactId || null, comments: first, companyId: req.companyId || null, createdBy: who, updatedBy: who,
         ...(first ? { history: { create: { text: first, author: who, createdAt: commentDate(req.body.commentDate) } } } : {}),
       },
     });
-    res.status(201).json(row);
-  } catch (err) { res.status(500).json({ error: err.message }); }
+    res.status(201).json(await prisma.followUp.findUnique({ where: { id: row.id }, include: { history: { orderBy: { createdAt: 'desc' }, take: 3 }, ...contactInclude } }));
+  } catch (err) { res.status(err.status || 500).json({ error: err.message }); }
 };
 
 export const updateFollowUp = async (req, res) => {
@@ -56,8 +70,19 @@ export const updateFollowUp = async (req, res) => {
     if (!existing) return res.status(404).json({ error: 'Not found' });
     const data = fields(req.body);
     if (!data.company) return res.status(400).json({ error: 'Company is required' });
-    res.json(await prisma.followUp.update({ where: { id: existing.id }, data: { ...data, updatedBy: req.user?.username || null } }));
-  } catch (err) { res.status(500).json({ error: err.message }); }
+    const extra = {};
+    const contactId = await resolveContactId(req, req.body.contactId);
+    if (contactId !== undefined) extra.contactId = contactId;
+    if (req.body.stage !== undefined) {
+      if (!STAGES.includes(req.body.stage)) return res.status(400).json({ error: 'Invalid stage' });
+      extra.stage = req.body.stage;
+    }
+    res.json(await prisma.followUp.update({
+      where: { id: existing.id },
+      data: { ...data, ...extra, updatedBy: req.user?.username || null },
+      include: { history: { orderBy: { createdAt: 'desc' }, take: 3 }, ...contactInclude },
+    }));
+  } catch (err) { res.status(err.status || 500).json({ error: err.message }); }
 };
 
 export const deleteFollowUp = async (req, res) => {
@@ -130,5 +155,16 @@ export const updateComment = async (req, res) => {
     const latest = await prisma.followUpComment.findFirst({ where: { followUpId: req.params.id }, orderBy: { createdAt: 'desc' } });
     await prisma.followUp.update({ where: { id: req.params.id }, data: { comments: latest ? latest.text : null, updatedBy: req.user?.username || null } });
     res.json({ ok: true, latest: latest ? latest.text : null });
+  } catch (err) { res.status(500).json({ error: err.message }); }
+};
+
+// GET /api/follow-ups/by-contact/:contactId — follow-ups (with full comment history) linked to one lead/customer
+export const getByContact = async (req, res) => {
+  try {
+    res.json(await prisma.followUp.findMany({
+      where: { contactId: req.params.contactId, ...scope(req) },
+      orderBy: { updatedAt: 'desc' },
+      include: { history: { orderBy: { createdAt: 'desc' } } },
+    }));
   } catch (err) { res.status(500).json({ error: err.message }); }
 };

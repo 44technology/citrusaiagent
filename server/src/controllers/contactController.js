@@ -153,6 +153,8 @@ export const promoteContact = async (req, res) => {
       where: { id: req.params.id },
       data: { type: 'Customer' }
     });
+    // Linked follow-ups are won once the lead becomes a customer
+    await prisma.followUp.updateMany({ where: { contactId: contact.id, stage: { not: 'Lost' } }, data: { stage: 'Won' } });
     // Add system note
     await prisma.note.create({
       data: {
