@@ -424,7 +424,7 @@ const ShipmentDocuments = ({ shipment, canEdit, isSuperAdmin }) => {
 
 // ─── Product / Variety options ───────────────────────────────────────────────
 
-import { PRODUCTS, ALL_VARIETIES, PACK_OPTIONS } from '../constants/products';
+import { PRODUCTS, ALL_VARIETIES, PACK_OPTIONS, getProductForVariety as productOfVariety, varietyOptions } from '../constants/products';
 
 const getDemurrageColor = (dateStr) => {
   if (!dateStr) return null;
@@ -1308,7 +1308,8 @@ const ShipmentDetailModal = ({ isOpen, onClose, shipment, onUpdate, onDelete, on
     const next = { ...p, [k]: v };
     if (k === 'vesselDeparture') next.departureWeek = getWeekNumber(v);
     if (k === 'vesselEta')       next.arrivalWeek   = getWeekNumber(v);
-    if (k === 'product')         next.variety = '';
+    if (k === 'product')         next.variety = PRODUCTS[v]?.includes(p.variety) ? p.variety : '';
+    if (k === 'variety' && !p.product) next.product = productOfVariety(v);
     return next;
   });
 
@@ -1657,7 +1658,7 @@ const ShipmentDetailModal = ({ isOpen, onClose, shipment, onUpdate, onDelete, on
                     onChange={e => set('variety', e.target.value)}
                   >
                     <option value="">— Select Variety —</option>
-                    {(ed.product ? PRODUCTS[ed.product] : ALL_VARIETIES).map(v => (
+                    {varietyOptions(ed.product, ed.variety).map(v => (
                       <option key={v} value={v}>{v}</option>
                     ))}
                   </select>

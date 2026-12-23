@@ -14,7 +14,7 @@ const QUARTERS = [
   { q: 4, label: 'Q4', months: 'Oct – Dec' },
 ];
 
-const PRODUCT_SUGGESTIONS = ['Orange', 'Mandarin', 'Lemon', 'Grape', 'Grapefruit', 'Pomegranate', 'Lime', 'Clementine'];
+const PRODUCT_SUGGESTIONS = ['Orange', 'Mandarin', 'Lemon', 'Grape', 'Grapefruit', 'Pomegranate', 'Lime', 'Clementine', 'Tomato', 'Avocado', 'Courgette', 'Watermelon'];
 
 const COUNTRY_SUGGESTIONS = [
   'Morocco', 'Spain', 'Egypt', 'Turkey', 'South Africa', 'Peru', 'Chile', 'Argentina', 'Brazil',

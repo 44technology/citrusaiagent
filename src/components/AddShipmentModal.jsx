@@ -18,7 +18,7 @@ const EMPTY_FORM = {
 
 const CATEGORY_OPTIONS = ['Cat 1', 'Cat 1.5', 'Cat 2'];
 
-import { PRODUCTS, ALL_VARIETIES, PACK_OPTIONS } from '../constants/products';
+import { PRODUCTS, ALL_VARIETIES, PACK_OPTIONS, getProductForVariety, varietyOptions } from '../constants/products';
 import CountrySelect from './CountrySelect';
 import { COUNTRIES } from '../constants/countries';
 
@@ -76,7 +76,7 @@ const AddShipmentModal = ({ isOpen, onClose, onAdd, customers, initialData }) =>
           ventilation:      initialData.ventilation   ? String(initialData.ventilation) : '',
           co2Level:         initialData.co2Level      ? String(initialData.co2Level) : '',
           variety:          initialData.variety       || '',
-          product:          (() => { const v = initialData.variety; if (!v) return ''; for (const [p, vs] of Object.entries(PRODUCTS)) { if (vs.includes(v)) return p; } return ''; })(),
+          product:          initialData.product || getProductForVariety(initialData.variety),
           grower:           initialData.grower        || '',
           category:         initialData.category      || '',
           notes:            initialData.notes         || '',
@@ -215,7 +215,13 @@ const AddShipmentModal = ({ isOpen, onClose, onAdd, customers, initialData }) =>
     }
 
     if (field === 'product') {
-      setForm(prev => ({ ...prev, product: value, variety: '' }));
+      // changing the product clears a variety that belongs to another product
+      setForm(prev => ({ ...prev, product: value, variety: PRODUCTS[value]?.includes(prev.variety) ? prev.variety : '' }));
+      return;
+    }
+    if (field === 'variety') {
+      // picking a variety first fills in its product
+      setForm(prev => ({ ...prev, variety: value, product: prev.product || getProductForVariety(value) }));
       return;
     }
 
@@ -687,7 +693,7 @@ const AddShipmentModal = ({ isOpen, onClose, onAdd, customers, initialData }) =>
                 <label className="shipment-label">Variety</label>
                 <select className="ui-input" value={form.variety} onChange={e => handleChange('variety', e.target.value)}>
                   <option value="">— Select Variety —</option>
-                  {(form.product ? PRODUCTS[form.product] : ALL_VARIETIES).map(v => (
+                  {varietyOptions(form.product, form.variety).map(v => (
                     <option key={v} value={v}>{v}</option>
                   ))}
                 </select>
