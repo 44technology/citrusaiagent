@@ -6,6 +6,7 @@ import { CURRENCIES, currencyLabel } from '../utils/money';
 import PortSelect from './PortSelect';
 
 import { PRODUCTS } from '../constants/products';
+import CountrySelect from './CountrySelect';
 
 const EMPTY_ROW = { boxType: '', size: '', boxQty: '', price: '' };
 
@@ -25,6 +26,8 @@ const EMPTY = {
   arrivalWeek: '',
   departurePort: '',
   arrivalPort: '',
+  originCountry: '',
+  destinationCountry: '',
   note: '',
   contactId: '',
   advancePaymentTerms: '',
@@ -247,6 +250,8 @@ const OrderModal = ({ isOpen, onClose, onAdd, onEdit, initialData, customers, us
         arrivalWeek:   initialData.arrivalWeek || '',
         departurePort: initialData.departurePort || '',
         arrivalPort:   initialData.arrivalPort || '',
+        originCountry: initialData.originCountry || '',
+        destinationCountry: initialData.destinationCountry || '',
         note:          initialData.note || '',
         contactId:     initialData.contactId || '',
         advancePaymentTerms:  initialData.advancePaymentTerms || '',
@@ -338,6 +343,8 @@ const OrderModal = ({ isOpen, onClose, onAdd, onEdit, initialData, customers, us
         note: form.note || null,
         departurePort: form.departurePort || null,
         arrivalPort: form.arrivalPort || null,
+        originCountry: form.originCountry || null,
+        destinationCountry: form.destinationCountry || null,
       };
       if (isEdit) await onEdit(initialData.id, data);
       else await onAdd(data);
@@ -547,11 +554,17 @@ const OrderModal = ({ isOpen, onClose, onAdd, onEdit, initialData, customers, us
           <div>
             <p style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: 12, letterSpacing: '0.08em' }}>DEPARTURE / ARRIVAL</p>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+              <Field label="ORIGIN COUNTRY">
+                <CountrySelect value={form.originCountry} onChange={v => set('originCountry', v)} />
+              </Field>
+              <Field label="DESTINATION COUNTRY">
+                <CountrySelect value={form.destinationCountry} onChange={v => set('destinationCountry', v)} />
+              </Field>
               <Field label="DEPARTURE PORT / CITY">
                 <PortSelect
                   value={form.departurePort}
                   onChange={v => set('departurePort', v)}
-                  ports={ports}
+                  ports={ports.filter(p => !form.originCountry || !p.country || p.country === form.originCountry)}
                   onAddPort={async (name) => {
                     const p = await portsApi.create(name);
                     setPorts(prev => [...prev, p].sort((a, b) => a.name.localeCompare(b.name)));
@@ -564,7 +577,7 @@ const OrderModal = ({ isOpen, onClose, onAdd, onEdit, initialData, customers, us
                 <PortSelect
                   value={form.arrivalPort}
                   onChange={v => set('arrivalPort', v)}
-                  ports={ports}
+                  ports={ports.filter(p => !form.destinationCountry || !p.country || p.country === form.destinationCountry)}
                   onAddPort={async (name) => {
                     const p = await portsApi.create(name);
                     setPorts(prev => [...prev, p].sort((a, b) => a.name.localeCompare(b.name)));

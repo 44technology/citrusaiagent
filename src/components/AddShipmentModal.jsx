@@ -4,7 +4,7 @@ import { contactsApi, ordersApi, shipmentsApi, carriersApi } from '../services/a
 import { formatFullDateUTC } from '../utils/dateUtils';
 
 const EMPTY_FORM = {
-  contactId: '', orderId: '', label: '', origin: 'Morocco', destination: '',
+  contactId: '', orderId: '', label: '', origin: 'Morocco', destination: '', originCountry: 'Morocco', destinationCountry: 'USA',
   vesselName: '', containerNumber: '', bolNumber: '',
   vesselEta: '', vesselDeparture: '', vesselArrival: '',
   shippingLine: '', truckingCarrier: '', status: 'Pending', notes: '',
@@ -19,6 +19,8 @@ const EMPTY_FORM = {
 const CATEGORY_OPTIONS = ['Cat 1', 'Cat 1.5', 'Cat 2'];
 
 import { PRODUCTS, ALL_VARIETIES, PACK_OPTIONS } from '../constants/products';
+import CountrySelect from './CountrySelect';
+import { COUNTRIES } from '../constants/countries';
 
 const EMPTY_PACK_ROW = { packType: '15 KG', boxQty: '' };
 
@@ -53,6 +55,9 @@ const AddShipmentModal = ({ isOpen, onClose, onAdd, customers, initialData }) =>
           orderId:          initialData.orderId       || '',
           origin:           initialData.origin        || 'Morocco',
           destination:      initialData.destination   || '',
+          // legacy shipments have no country yet: origin text that is a listed country, destination = USA (all earlier business)
+          originCountry:    initialData.originCountry || (COUNTRIES.includes(initialData.origin) ? initialData.origin : ''),
+          destinationCountry: initialData.destinationCountry || 'USA',
           vesselName:       initialData.vesselName    || '',
           shippingLine:     initialData.shippingLine  || '',
           truckingCarrier:  initialData.truckingCarrier || '',
@@ -169,6 +174,8 @@ const AddShipmentModal = ({ isOpen, onClose, onAdd, customers, initialData }) =>
       portOfLoading: order.departurePort || prev.portOfLoading,
       portOfDischarge: order.arrivalPort || prev.portOfDischarge,
       destination: order.arrivalPort || prev.destination,
+      originCountry: order.originCountry || prev.originCountry,
+      destinationCountry: order.destinationCountry || prev.destinationCountry,
       grossWeight: estGrossWeight || prev.grossWeight,
     }));
   };
@@ -542,6 +549,18 @@ const AddShipmentModal = ({ isOpen, onClose, onAdd, customers, initialData }) =>
                   onChange={(e) => handleChange('destination', e.target.value)}
                   required
                 />
+              </div>
+            </div>
+
+            {/* Origin / destination country (from the list) */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div>
+                <label className="shipment-label"><MapPin size={14} /> Origin country</label>
+                <CountrySelect value={form.originCountry} onChange={v => handleChange('originCountry', v)} />
+              </div>
+              <div>
+                <label className="shipment-label"><MapPin size={14} /> Destination country</label>
+                <CountrySelect value={form.destinationCountry} onChange={v => handleChange('destinationCountry', v)} />
               </div>
             </div>
 

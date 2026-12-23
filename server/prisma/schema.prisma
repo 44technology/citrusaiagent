@@ -156,6 +156,8 @@ model Shipment {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   origin          String?
+  originCountry      String?   // chosen from the country list (origin above can hold a port/free text)
+  destinationCountry String?   // null on legacy rows = USA
 
   // ── Port details ────────────────────────────────
   portOfLoading       String?   // e.g. "Port of Agadir"
@@ -338,6 +340,8 @@ model Order {
   note          String?
   departurePort String?
   arrivalPort   String?
+  originCountry      String?
+  destinationCountry String?
   oceanFreight  Float?    // $/box ocean freight in offer (legacy)
   incoterm      String?   // FOB | CIF | DDP — price basis of the offer
   currency      String   @default("USD") // USD | EUR | CAD — currency of the prices on this offer/order
@@ -378,6 +382,8 @@ model OrderActivity {
 model PortLocation {
   id        String   @id @default(uuid())
   name      String
+  country   String?  // e.g. "Netherlands", "Canada" — lets forms filter ports by country
+  unlocode  String?  // UN/LOCODE, e.g. NLRTM — also what container-tracking providers use
   companyId String?
   createdAt DateTime @default(now())
 }

@@ -82,7 +82,7 @@ export const getShipment = async (req, res) => {
 export const createShipment = async (req, res) => {
   try {
     const {
-      label, referenceId, origin, destination, vesselName, containerNumber, bolNumber,
+      label, referenceId, origin, destination, originCountry, destinationCountry, vesselName, containerNumber, bolNumber,
       vesselEta, vesselDeparture, vesselArrival, shippingLine, truckingCarrier, status, notes, contactId,
       // Port details
       portOfLoading, portOfDischarge, transshipmentPort,
@@ -114,6 +114,7 @@ export const createShipment = async (req, res) => {
       data: {
         label, referenceId: referenceId || null,
         origin: origin || null, destination: destination || portOfDischarge || 'TBD',
+        originCountry: originCountry || null, destinationCountry: destinationCountry || null,
         vesselName: vesselName || null, containerNumber: containerNumber || null,
         bolNumber: bolNumber || null,
         vesselEta: parseDateUTC(vesselEta),
@@ -313,7 +314,7 @@ export const updateShipment = async (req, res) => {
 
     // Only keep known Shipment fields
     const ALLOWED = new Set([
-      'label','shipmentRefId','origin','destination','vesselName','containerNumber',
+      'label','shipmentRefId','origin','destination','originCountry','destinationCountry','vesselName','containerNumber',
       'bolNumber','vesselEta','vesselDeparture','vesselArrival','shippingLine','truckingCarrier',
       'status','notes',
       'portOfLoading','portOfDischarge','transshipmentPort',

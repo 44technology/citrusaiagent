@@ -116,7 +116,7 @@ export const createOrder = async (req, res) => {
       boxQuantity, purchasePrice, salePrice, expense,
       receiver, week, departureWeek, arrivalWeek, status, contactId,
       advancePaymentTerms, advancePaymentPct, advancePaymentAmount,
-      note, departurePort, arrivalPort,
+      note, departurePort, arrivalPort, originCountry, destinationCountry,
       oceanFreight, paymentTerms, producer, quality, sizes, fclCount, fclBoxes, incoterm, currency, fxRate
     } = req.body;
 
@@ -156,6 +156,8 @@ export const createOrder = async (req, res) => {
         note: note || null,
         departurePort: departurePort || null,
         arrivalPort: arrivalPort || null,
+        originCountry: originCountry || null,
+        destinationCountry: destinationCountry || null,
         oceanFreight: oceanFreight ? parseFloat(oceanFreight) : null,
         incoterm: incoterm || null,
         paymentTerms: paymentTerms || null,

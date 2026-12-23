@@ -14,7 +14,7 @@ export const getPorts = async (req, res) => {
 export const createPort = async (req, res) => {
   const { role } = req.user || {};
   if (role !== 'super admin') return res.status(403).json({ error: 'Only Super Admin can add ports' });
-  const { name } = req.body;
+  const { name, country, unlocode } = req.body;
   if (!name?.trim()) return res.status(400).json({ error: 'Name is required' });
   try {
     const trimmed = name.trim();
@@ -23,7 +23,7 @@ export const createPort = async (req, res) => {
     });
     if (existing) return res.json(existing);
     const port = await prisma.portLocation.create({
-      data: { name: trimmed, companyId: req.companyId || null }
+      data: { name: trimmed, country: country?.trim() || null, unlocode: unlocode?.trim().toUpperCase() || null, companyId: req.companyId || null }
     });
     res.status(201).json(port);
   } catch (err) {
