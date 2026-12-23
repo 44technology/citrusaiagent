@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { resolveUsd } from '../services/fx.js';
 const prisma = new PrismaClient();
 
 // Never blocks the main operation
@@ -24,7 +25,7 @@ export const getAllOrders = async (req, res) => {
       include: {
         contact: true,
         purchaseOrders: { select: { id: true, poNumber: true, status: true, totalAmount: true } },
-        invoices: { select: { id: true, invoiceNumber: true, status: true, type: true, amount: true } },
+        invoices: { select: { id: true, invoiceNumber: true, status: true, type: true, amount: true, currency: true, amountUsd: true } },
         shipments: { select: { id: true, containerNumber: true, status: true, vesselName: true, vesselEta: true } },
         activities: { orderBy: { createdAt: 'desc' }, take: 30 },
       },
@@ -116,7 +117,7 @@ export const createOrder = async (req, res) => {
       receiver, week, departureWeek, arrivalWeek, status, contactId,
       advancePaymentTerms, advancePaymentPct, advancePaymentAmount,
       note, departurePort, arrivalPort,
-      oceanFreight, paymentTerms, producer, quality, sizes, fclCount, fclBoxes, incoterm
+      oceanFreight, paymentTerms, producer, quality, sizes, fclCount, fclBoxes, incoterm, currency, fxRate
     } = req.body;
 
     // Grower offers get their own Offer ID sequence — a real Ref ID is only
@@ -125,8 +126,10 @@ export const createOrder = async (req, res) => {
     const referenceId = isOffer ? null : await generateRefId();
     const offerId = isOffer ? await generateOfferId() : null;
 
+    const fx = await resolveUsd({ amount: 0, currency, fxRate, date: new Date() });
     const order = await prisma.order.create({
       data: {
+        currency: fx.currency, fxRate: fx.fxRate,
         referenceId,
         offerId,
         grower: grower || null,
@@ -208,6 +211,16 @@ export const updateOrder = async (req, res) => {
     if (data.fclCount !== undefined) data.fclCount = data.fclCount ? parseInt(data.fclCount) : null;
     if (data.fclBoxes !== undefined) data.fclBoxes = data.fclBoxes ? parseInt(data.fclBoxes) : null;
     delete data.createdBy; // creation-time audit field, never updated
+    if (data.currency !== undefined || data.fxRate !== undefined) {
+      const prev = await prisma.order.findUnique({ where: { id }, select: { currency: true, fxRate: true, createdAt: true } });
+      const curChanged = data.currency !== undefined && data.currency !== prev?.currency;
+      const fx = await resolveUsd({
+        amount: 0, currency: data.currency ?? prev?.currency,
+        fxRate: data.fxRate !== undefined ? data.fxRate : (curChanged ? undefined : prev?.fxRate),
+        date: new Date(),
+      });
+      data.currency = fx.currency; data.fxRate = fx.fxRate;
+    }
 
     const existing = await prisma.order.findUnique({
       where: { id },

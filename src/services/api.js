@@ -170,6 +170,11 @@ export const followUpsApi = {
   deleteComment: (id, cid) => request(`/follow-ups/${id}/comments/${cid}`, { method: 'DELETE' }),
 };
 
+// ─── FX rates (USD per 1 unit of EUR/CAD) ────────────
+export const fxApi = {
+  rate: (currency, date) => request(`/fx/rate?currency=${encodeURIComponent(currency)}${date ? `&date=${date}` : ''}`),
+};
+
 // ─── Carriers (Trucking + Shipping Lines) ────────────
 export const carriersApi = {
   getAll: () => request('/carriers'),

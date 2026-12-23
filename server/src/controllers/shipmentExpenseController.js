@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { resolveUsd } from '../services/fx.js';
 const prisma = new PrismaClient();
 
 // Types priced as Box Qty × Box Price (amount auto-calculated)
@@ -27,7 +28,7 @@ export const createExpense = async (req, res) => {
   const { id: shipmentId } = req.params;
   const {
     type, description, amount, boxQuantity, boxPrice,
-    tariffPercent, invoiceNumber, isRevenue, flagged, flagReason, salesType
+    tariffPercent, invoiceNumber, isRevenue, flagged, flagReason, salesType, currency, fxRate
   } = req.body;
 
   if (!type) return res.status(400).json({ error: 'Type is required' });
@@ -40,12 +41,14 @@ export const createExpense = async (req, res) => {
       finalAmount = parseFloat(boxQuantity) * parseFloat(boxPrice);
     }
 
+    const usd = await resolveUsd({ amount: finalAmount, currency, fxRate, date: new Date() });
     const expense = await prisma.shipmentExpense.create({
       data: {
         shipmentId,
         type,
         description: description || null,
         amount: finalAmount,
+        ...usd,
         boxQuantity: boxQuantity ? parseInt(boxQuantity) : null,
         boxPrice: boxPrice ? parseFloat(boxPrice) : null,
         tariffPercent: tariffPercent ? parseFloat(tariffPercent) : 10,
@@ -60,7 +63,7 @@ export const createExpense = async (req, res) => {
     });
     res.status(201).json(expense);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to create expense: ' + error.message });
+    res.status(error.status || 500).json({ error: 'Failed to create expense: ' + error.message });
   }
 };
 
@@ -84,13 +87,26 @@ export const updateExpense = async (req, res) => {
       if (data.type !== 'CustomerPrice') data.salesType = null;
     }
 
+    // Keep the USD equivalent in step with amount / currency / rate
+    const existing = await prisma.shipmentExpense.findUnique({ where: { id: expenseId } });
+    if (!existing) return res.status(404).json({ error: 'Expense not found' });
+    if (data.amount !== undefined || data.currency !== undefined || data.fxRate !== undefined) {
+      const curChanged = data.currency !== undefined && data.currency !== existing.currency;
+      Object.assign(data, await resolveUsd({
+        amount: data.amount ?? existing.amount,
+        currency: data.currency ?? existing.currency,
+        // currency switched without a new rate -> look it up fresh; otherwise keep the stored rate
+        fxRate: data.fxRate !== undefined ? data.fxRate : (curChanged ? undefined : existing.fxRate),
+        date: existing.createdAt,
+      }));
+    }
     const expense = await prisma.shipmentExpense.update({
       where: { id: expenseId },
       data
     });
     res.json(expense);
   } catch (error) {
-    res.status(500).json({ error: 'Failed to update expense' });
+    res.status(error.status || 500).json({ error: error.status ? error.message : 'Failed to update expense' });
   }
 };
 

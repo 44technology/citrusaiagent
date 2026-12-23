@@ -48,7 +48,7 @@ export const createContact = async (req, res) => {
     const {
       name, phone, email, company, department, language, credit, type, status,
       city, state, zip, country, address, companyPhone, website,
-      classifications, commodities
+      classifications, commodities, currency
     } = req.body;
     if (!name) return res.status(400).json({ error: 'Company name is required' });
     const contact = await prisma.contact.create({
@@ -56,6 +56,7 @@ export const createContact = async (req, res) => {
         name, phone: phone || 'N/A', email: email || 'N/A',
         company: company || name, department, language, credit: credit || 0,
         type: type || 'Lead', status: status || 'Active',
+        currency: ['USD', 'EUR', 'CAD'].includes(currency) ? currency : 'USD',
         city, state, zip, country, address, companyPhone, website,
         classifications: classifications || [],
         commodities: commodities || [],
@@ -108,7 +109,7 @@ export const updateContact = async (req, res) => {
       'city','state','zip','country','address','companyPhone','website',
       'classifications','commodities',
       'lineOfCredit','openBalance','termDays',
-      'assignedTo','companyId',
+      'assignedTo','companyId','currency',
     ]);
     const data = Object.fromEntries(
       Object.entries(req.body).filter(([k]) => ALLOWED.has(k))
@@ -118,6 +119,7 @@ export const updateContact = async (req, res) => {
     if (data.openBalance  !== undefined) data.openBalance  = data.openBalance  === '' || data.openBalance  === null ? null : parseFloat(data.openBalance);
     if (data.termDays     !== undefined) data.termDays     = data.termDays     === '' || data.termDays     === null ? null : parseInt(data.termDays);
     if (data.credit       !== undefined) data.credit       = parseFloat(data.credit) || 0;
+    if (data.currency     !== undefined && !['USD', 'EUR', 'CAD'].includes(data.currency)) data.currency = 'USD';
 
     const contact = await prisma.contact.update({
       where: { id: req.params.id },

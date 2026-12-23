@@ -34,6 +34,7 @@ model Contact {
   language   String     @default("English")
   credit     Float      @default(0)
   status     String     @default("Active")
+  currency   String     @default("USD") // default currency for new offers/invoices to this contact
   type       String     @default("Lead")
   assignedTo String?    // User ID of assigned sales person
   createdAt  DateTime   @default(now())
@@ -230,6 +231,9 @@ model ShipmentExpense {
   type          String   // Tariff | Customs | TerminalExamFee | PurchaseOfGoods | USDAExamFee | Revenue | Other
   description   String?
   amount        Float    @default(0)
+  currency      String   @default("USD") // USD | EUR | CAD
+  fxRate        Float    @default(1)     // USD per 1 unit of `currency`, as of the transaction date
+  amountUsd     Float?                   // amount * fxRate; null on legacy rows (= amount, they were all USD)
   boxQuantity   Int?
   boxPrice      Float?
   tariffPercent Float?   @default(10)
@@ -336,6 +340,8 @@ model Order {
   arrivalPort   String?
   oceanFreight  Float?    // $/box ocean freight in offer (legacy)
   incoterm      String?   // FOB | CIF | DDP — price basis of the offer
+  currency      String   @default("USD") // USD | EUR | CAD — currency of the prices on this offer/order
+  fxRate        Float    @default(1)     // USD per 1 unit of currency when the offer was entered
   paymentTerms  String?   // e.g. "100% UPFRONT"
   producer      String?   // producing company on the offer
   quality       String?   // e.g. "CAT 1"
@@ -416,6 +422,9 @@ model Invoice {
   invoiceNumber String    @unique
   type          String    // "Sales" or "Purchase"
   amount        Float
+  currency      String   @default("USD") // USD | EUR | CAD
+  fxRate        Float    @default(1)     // USD per 1 unit of `currency`, as of the transaction date
+  amountUsd     Float?                   // amount * fxRate; null on legacy rows (= amount, they were all USD)
   status        String    @default("Unpaid") // Unpaid | Partial | Paid
   issueDate     DateTime  @default(now())
   dueDate       DateTime?
@@ -442,6 +451,9 @@ model Payment {
   id          String   @id @default(uuid())
   invoiceId   String
   amount      Float
+  currency      String   @default("USD") // USD | EUR | CAD
+  fxRate        Float    @default(1)     // USD per 1 unit of `currency`, as of the transaction date
+  amountUsd     Float?                   // amount * fxRate; null on legacy rows (= amount, they were all USD)
   method      String   @default("Bank Transfer") // Bank Transfer | Cash | Check | Card | Other
   reference   String?
   notes       String?
@@ -599,4 +611,16 @@ model FollowUpComment {
   followUp    FollowUp @relation(fields: [followUpId], references: [id], onDelete: Cascade)
 
   @@index([followUpId])
+}
+
+// Daily FX rates (USD per 1 unit of currency). Filled automatically from the ECB-based Frankfurter API.
+model FxRate {
+  id        String   @id @default(uuid())
+  date      String   // YYYY-MM-DD
+  currency  String   // EUR | CAD
+  rateToUsd Float
+  source    String?
+  createdAt DateTime @default(now())
+
+  @@unique([date, currency])
 }

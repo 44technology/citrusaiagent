@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { resolveUsd, normalizeCurrency } from '../services/fx.js';
 import { logOrderActivity } from './orderController.js';
 const prisma = new PrismaClient();
 
@@ -108,17 +109,19 @@ const cleanBcUrl = (v) => {
 
 export const createInvoice = async (req, res) => {
   try {
-    const { invoiceNumber, type, amount, orderId, poId, contactId, shipmentId, issueDate, dueDate, notes, bcUrl } = req.body;
+    const { invoiceNumber, type, amount, orderId, poId, contactId, shipmentId, issueDate, dueDate, notes, bcUrl, currency, fxRate } = req.body;
 
     if (type === 'Sales' && !shipmentId) {
       return res.status(400).json({ error: 'A Ref ID (shipment) is required for a Sales invoice' });
     }
 
+    const usd = await resolveUsd({ amount: parseFloat(amount), currency, fxRate, date: issueDate || new Date() });
     const invoice = await prisma.invoice.create({
       data: {
         invoiceNumber,
         type,
         amount: parseFloat(amount),
+        ...usd,
         orderId: orderId || null,
         poId: poId || null,
         contactId: contactId || null,
@@ -134,7 +137,7 @@ export const createInvoice = async (req, res) => {
     });
     res.status(201).json(invoice);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 };
 
@@ -150,7 +153,7 @@ export const updateInvoice = async (req, res) => {
       return res.status(400).json({ error: 'Cannot edit a fully paid invoice.' });
     }
 
-    const { invoiceNumber, type, amount, orderId, poId, contactId, shipmentId, issueDate, dueDate, notes, bcUrl } = req.body;
+    const { invoiceNumber, type, amount, orderId, poId, contactId, shipmentId, issueDate, dueDate, notes, bcUrl, currency, fxRate } = req.body;
     const data = {};
     if (invoiceNumber !== undefined) data.invoiceNumber = invoiceNumber;
     if (type !== undefined) data.type = type;
@@ -163,6 +166,21 @@ export const updateInvoice = async (req, res) => {
     if (dueDate !== undefined) data.dueDate = dueDate ? new Date(dueDate) : null;
     if (notes !== undefined) data.notes = notes || null;
     if (bcUrl !== undefined) data.bcUrl = cleanBcUrl(bcUrl);
+
+    // USD equivalent follows amount / currency / rate. Payments already recorded keep their own currency,
+    // so the currency of an invoice that has payments cannot be changed.
+    if (amount !== undefined || currency !== undefined || fxRate !== undefined) {
+      const cur = currency !== undefined ? normalizeCurrency(currency) : existing.currency;
+      if (cur !== existing.currency && (await prisma.payment.count({ where: { invoiceId: id } })) > 0) {
+        return res.status(400).json({ error: 'Cannot change the currency of an invoice that already has payments.' });
+      }
+      Object.assign(data, await resolveUsd({
+        amount: data.amount ?? existing.amount,
+        currency: cur,
+        fxRate: fxRate !== undefined ? fxRate : (cur !== existing.currency ? undefined : existing.fxRate),
+        date: data.issueDate || existing.issueDate,
+      }));
+    }
 
     let invoice = await prisma.invoice.update({
       where: { id },
@@ -186,7 +204,7 @@ export const updateInvoice = async (req, res) => {
 
     res.json(invoice);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 };
 

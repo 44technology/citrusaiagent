@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { resolveUsd } from '../services/fx.js';
 const prisma = new PrismaClient();
 
 const recalcInvoiceStatus = async (invoiceId) => {
@@ -31,15 +32,19 @@ export const getPaymentsByInvoice = async (req, res) => {
 
 export const createPayment = async (req, res) => {
   const { invoiceId } = req.params;
-  const { amount, method, reference, notes, paidAt } = req.body;
+  const { amount, method, reference, notes, paidAt, fxRate } = req.body;
   try {
     const invoice = await prisma.invoice.findUnique({ where: { id: invoiceId } });
     if (!invoice) return res.status(404).json({ error: 'Invoice not found' });
+
+    // A payment is always in the invoice's currency; its USD value uses the rate on the payment date.
+    const usd = await resolveUsd({ amount: parseFloat(amount), currency: invoice.currency, fxRate, date: paidAt || new Date() });
 
     const payment = await prisma.payment.create({
       data: {
         invoiceId,
         amount: parseFloat(amount),
+        ...usd,
         method: method || 'Bank Transfer',
         reference: reference || null,
         notes: notes || null,
@@ -50,13 +55,13 @@ export const createPayment = async (req, res) => {
     await recalcInvoiceStatus(invoiceId);
     res.status(201).json(payment);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 };
 
 export const updatePayment = async (req, res) => {
   const { id } = req.params;
-  const { amount, method, reference, notes, paidAt } = req.body;
+  const { amount, method, reference, notes, paidAt, fxRate } = req.body;
   try {
     const existing = await prisma.payment.findUnique({ where: { id } });
     if (!existing) return res.status(404).json({ error: 'Payment not found' });
@@ -68,11 +73,20 @@ export const updatePayment = async (req, res) => {
     if (notes !== undefined) data.notes = notes || null;
     if (paidAt !== undefined) data.paidAt = paidAt ? new Date(paidAt) : new Date();
 
+    if (amount !== undefined || paidAt !== undefined || fxRate !== undefined) {
+      const dateChanged = data.paidAt && data.paidAt.toISOString().slice(0, 10) !== existing.paidAt.toISOString().slice(0, 10);
+      Object.assign(data, await resolveUsd({
+        amount: data.amount ?? existing.amount,
+        currency: existing.currency,
+        fxRate: fxRate !== undefined ? fxRate : (dateChanged ? undefined : existing.fxRate),
+        date: data.paidAt || existing.paidAt,
+      }));
+    }
     const payment = await prisma.payment.update({ where: { id }, data });
     await recalcInvoiceStatus(payment.invoiceId);
     res.json(payment);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    res.status(error.status || 500).json({ error: error.message });
   }
 };
 
