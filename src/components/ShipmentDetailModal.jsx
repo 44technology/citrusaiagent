@@ -425,6 +425,7 @@ const ShipmentDocuments = ({ shipment, canEdit, isSuperAdmin }) => {
 // ─── Product / Variety options ───────────────────────────────────────────────
 
 import { PRODUCTS, ALL_VARIETIES, PACK_OPTIONS, getProductForVariety as productOfVariety, varietyOptions } from '../constants/products';
+import CargoLinesEditor, { CargoLinesTable, EMPTY_LINE, toLines, validLines, sumLines } from './CargoLinesEditor';
 
 const getDemurrageColor = (dateStr) => {
   if (!dateStr) return null;
@@ -1222,6 +1223,9 @@ const ShipmentDetailModal = ({ isOpen, onClose, shipment, onUpdate, onDelete, on
   const [refIdInput, setRefIdInput] = useState('');
   const [matchedOrder, setMatchedOrder] = useState(null);
   const [packRows, setPackRows] = useState([{ packType: '15 KG', boxQty: '' }]);
+  // Mixed load: cargo lines (product/variety/packaging/boxes/weights) instead of a single product
+  const [mixed, setMixed] = useState(false);
+  const [lines, setLines] = useState([{ ...EMPTY_LINE }]);
 
   const updatePackRow = (idx, field, value) => setPackRows(prev => prev.map((r, i) => i === idx ? { ...r, [field]: value } : r));
   const addPackRow = () => setPackRows(prev => [...prev, { packType: '15 KG', boxQty: '' }]);
@@ -1249,6 +1253,7 @@ const ShipmentDetailModal = ({ isOpen, onClose, shipment, onUpdate, onDelete, on
       label: shipment.label || '', origin: shipment.origin || '',
       destination: shipment.destination || '', vesselName: shipment.vesselName || '',
       containerNumber: shipment.containerNumber || '', bolNumber: shipment.bolNumber || '',
+      transport: shipment.transport || 'SEA', truckPlate: shipment.truckPlate || '',
       vesselEta: shipment.vesselEta?.split('T')[0] || '',
       vesselDeparture: shipment.vesselDeparture?.split('T')[0] || '',
       departureWeek: shipment.departureWeek ?? getWeekNumber(shipment.vesselDeparture?.split('T')[0]),
@@ -1291,6 +1296,8 @@ const ShipmentDetailModal = ({ isOpen, onClose, shipment, onUpdate, onDelete, on
     setMatchedOrder(shipment.order || null);
     setEvents(shipment.events || []);
     setIsEditing(false);
+    setMixed(!!shipment.items?.length);
+    setLines(shipment.items?.length ? toLines(shipment.items) : [{ ...EMPTY_LINE }]);
     // Seed the box breakdown editor — parse packBreakdown JSON, fall back to a
     // single row built from the legacy packType/numberOfBoxes for old shipments.
     try {
@@ -1301,6 +1308,13 @@ const ShipmentDetailModal = ({ isOpen, onClose, shipment, onUpdate, onDelete, on
       ? [{ packType: shipment.packType || '15 KG', boxQty: String(shipment.numberOfBoxes) }]
       : [{ packType: '15 KG', boxQty: '' }]);
   }, [shipment]);
+
+  // Leaving edit mode (saved or cancelled) drops unsaved cargo-line edits
+  useEffect(() => {
+    if (editingSection || !shipment) return;
+    setMixed(!!shipment.items?.length);
+    setLines(shipment.items?.length ? toLines(shipment.items) : [{ ...EMPTY_LINE }]);
+  }, [editingSection, shipment]);
 
   if (!isOpen || !shipment || !ed) return null;
 
@@ -1328,7 +1342,15 @@ const ShipmentDetailModal = ({ isOpen, onClose, shipment, onUpdate, onDelete, on
   const handleSave = async (section = null) => {
     let payload = ed;
     // Box breakdown is required — fold packRows into numberOfBoxes/packType/packBreakdown
-    if (section === 'cargo') {
+    if (section === 'cargo' && mixed) {
+      const cargoLines = validLines(lines);
+      if (cargoLines.length === 0) {
+        alert('Please add at least one product line with a Product and a number of Boxes.');
+        return;
+      }
+      // product / variety / packaging summaries are derived from the lines on the server
+      payload = { ...ed, items: cargoLines, numberOfBoxes: sumLines(cargoLines).boxes };
+    } else if (section === 'cargo') {
       const validPackRows = packRows.filter(r => r.packType && parseInt(r.boxQty) > 0);
       if (validPackRows.length === 0) {
         alert('Please add at least one box row with Pack Type and Box Qty.');
@@ -1339,6 +1361,8 @@ const ShipmentDetailModal = ({ isOpen, onClose, shipment, onUpdate, onDelete, on
         numberOfBoxes: validPackRows.reduce((s, r) => s + parseInt(r.boxQty), 0),
         packType: [...new Set(validPackRows.map(r => r.packType))].join(' + '),
         packBreakdown: JSON.stringify(validPackRows),
+        // switching a mixed load back to a single product clears its cargo lines
+        ...(shipment.items?.length ? { items: [] } : {}),
       };
     }
     // Duplicate SO / PO check when cargo section changes those values
@@ -1600,12 +1624,18 @@ const ShipmentDetailModal = ({ isOpen, onClose, shipment, onUpdate, onDelete, on
                   />
                 </Field>
 
+                {shipment.transport === 'ROAD' ? (
+                  <Field label="Truck / Trailer #" value={shipment.truckPlate} editing={editingSection === 'cargo'}>
+                    <Inp placeholder="e.g. 779-04" value={ed.truckPlate} onChange={e => set('truckPlate', e.target.value)} />
+                  </Field>
+                ) : (<>
                 <Field label="Container #" value={shipment.containerNumber} editing={editingSection === 'cargo'}>
                   <Inp placeholder="e.g. CMAU1234567" value={ed.containerNumber} onChange={e => set('containerNumber', e.target.value)} />
                 </Field>
                 <Field label="Container Type" value={shipment.containerType} editing={editingSection === 'cargo'}>
                   <Sel opts={CONTAINER_TYPES} value={ed.containerType} onChange={e => set('containerType', e.target.value)} />
                 </Field>
+                </>)}
                 <Field label="Seal #" value={shipment.sealNumber} editing={editingSection === 'cargo'}>
                   <Inp placeholder="Seal number" value={ed.sealNumber} onChange={e => set('sealNumber', e.target.value)} />
                 </Field>
@@ -1639,6 +1669,7 @@ const ShipmentDetailModal = ({ isOpen, onClose, shipment, onUpdate, onDelete, on
                     {growers.map(g => <option key={g.id} value={g.name}>{g.name}</option>)}
                   </select>
                 </Field>
+                {!(mixed && editingSection === 'cargo') && (<>
                 <Field label="Product" value={shipment.product || getProductForVariety(shipment.variety) || null} editing={editingSection === 'cargo'}>
                   <select
                     className="ui-input"
@@ -1663,6 +1694,7 @@ const ShipmentDetailModal = ({ isOpen, onClose, shipment, onUpdate, onDelete, on
                     ))}
                   </select>
                 </Field>
+                </>)}
                 <Field label="Category" value={shipment.category} editing={editingSection === 'cargo'}>
                   <select
                     className="ui-input"
@@ -1690,7 +1722,15 @@ const ShipmentDetailModal = ({ isOpen, onClose, shipment, onUpdate, onDelete, on
                   <div style={{ fontSize: '0.68rem', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: 6 }}>
                     Box Breakdown
                   </div>
-                  {editingSection === 'cargo' ? (
+                  {editingSection === 'cargo' && (
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.82rem', cursor: 'pointer', marginBottom: 8 }}>
+                      <input type="checkbox" checked={mixed} onChange={e => setMixed(e.target.checked)} />
+                      Mixed load — several products / varieties / packagings
+                    </label>
+                  )}
+                  {editingSection === 'cargo' && mixed ? (
+                    <CargoLinesEditor lines={lines} onChange={setLines} compact />
+                  ) : editingSection === 'cargo' ? (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                       {packRows.map((row, idx) => {
                         const opts = row.packType && !PACK_OPTIONS.includes(row.packType) ? [row.packType, ...PACK_OPTIONS] : PACK_OPTIONS;
@@ -1714,6 +1754,8 @@ const ShipmentDetailModal = ({ isOpen, onClose, shipment, onUpdate, onDelete, on
                         <Plus size={12} /> Add Row
                       </button>
                     </div>
+                  ) : shipment.items?.length ? (
+                    <CargoLinesTable items={shipment.items} />
                   ) : (() => {
                     let rows = [];
                     try { rows = JSON.parse(shipment.packBreakdown || '[]'); } catch {}
@@ -1803,6 +1845,7 @@ const ShipmentDetailModal = ({ isOpen, onClose, shipment, onUpdate, onDelete, on
                 <Field label="Port of Discharge" value={shipment.portOfDischarge} editing={editingSection === 'ports'}>
                   <Inp placeholder="e.g. Port of Newark, NJ" value={ed.portOfDischarge} onChange={e => set('portOfDischarge', e.target.value)} />
                 </Field>
+                {shipment.transport !== 'ROAD' && (<>
                 <Field label="Vessel Name" value={shipment.vesselName} editing={editingSection === 'ports'}>
                   <Inp placeholder="Vessel name" value={ed.vesselName} onChange={e => set('vesselName', e.target.value)} />
                 </Field>
@@ -1818,6 +1861,7 @@ const ShipmentDetailModal = ({ isOpen, onClose, shipment, onUpdate, onDelete, on
                     ))}
                   </select>
                 </Field>
+                </>)}
                 <Field label="Trucking Carrier" value={shipment.truckingCarrier} editing={editingSection === 'ports'}>
                   <select className="ui-input" style={{ padding: '6px 10px', fontSize: '0.84rem' }}
                     value={ed.truckingCarrier} onChange={e => set('truckingCarrier', e.target.value)}>
@@ -1830,7 +1874,7 @@ const ShipmentDetailModal = ({ isOpen, onClose, shipment, onUpdate, onDelete, on
                     ))}
                   </select>
                 </Field>
-                <Field label="BOL Number" value={shipment.bolNumber} editing={editingSection === 'ports'}>
+                <Field label={shipment.transport === 'ROAD' ? 'CMR / Invoice #' : 'BOL Number'} value={shipment.bolNumber} editing={editingSection === 'ports'}>
                   <Inp placeholder="BOL #" value={ed.bolNumber} onChange={e => set('bolNumber', e.target.value)} />
                 </Field>
                 <Field label="ATD" value={shipment.vesselDeparture ? formatDateUTC(shipment.vesselDeparture) : null} editing={editingSection === 'ports'}>

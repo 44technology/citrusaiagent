@@ -195,7 +195,7 @@ const ShipmentsListPage = ({ selectedCompany }) => {
     { key: 'numberOfBoxes',  label: 'BOXES',           width: 9,  get: s => s.numberOfBoxes || '' },
     { key: 'pallets',        label: 'PALLETS',         width: 9,  get: s => s.pallets || '' },
     { key: 'packType',       label: 'PACK',            width: 10, get: s => s.packType || '' },
-    { key: 'containerNumber',label: 'CONTAINER NO.',   width: 16, get: s => s.containerNumber || '' },
+    { key: 'containerNumber',label: 'CONTAINER NO.',   width: 16, get: s => s.containerNumber || s.truckPlate || '' },
     { key: 'bolNumber',      label: 'BOL N',           width: 18, get: s => s.bolNumber || '' },
     { key: 'customer',       label: 'CLIENT',          width: 18, get: s => s.contact?.name || '' },
     { key: 'shippingLine',   label: 'SHIPPING CO.',    width: 14, get: s => s.shippingLine || '' },
@@ -246,8 +246,12 @@ const ShipmentsListPage = ({ selectedCompany }) => {
 
   // Grower names from linked orders
   const growers   = [...new Set(shipments.map(s => s.grower || s.order?.grower || null).filter(Boolean))].sort();
-  const varieties = [...new Set(shipments.map(s => s.variety || s.order?.variety || null).filter(Boolean))].sort();
-  const products  = [...new Set(shipments.map(s => s.product || s.order?.product || null).filter(Boolean))].sort();
+  // Mixed loads store joined summaries ("Tomato + Courgette", "Plum, Cherry"): split them so each product/variety filters on its own
+  const splitList = (v, sep) => String(v || '').split(sep).map(x => x.trim()).filter(Boolean);
+  const productsOf = (s) => splitList(s.product || s.order?.product, ' + ');
+  const varietiesOf = (s) => splitList(s.variety || s.order?.variety, ', ');
+  const varieties = [...new Set(shipments.flatMap(varietiesOf))].sort();
+  const products  = [...new Set(shipments.flatMap(productsOf))].sort();
   const packs     = [...new Set(shipments.map(s => s.packType || null).filter(Boolean))].sort();
 
   const setF = (k, v) => setFilters(p => ({ ...p, [k]: v }));
@@ -268,6 +272,7 @@ const ShipmentsListPage = ({ selectedCompany }) => {
       const matchSearch = !q ||
         (s.bolNumber || '').toLowerCase().includes(q) ||
         (s.containerNumber || '').toLowerCase().includes(q) ||
+        (s.truckPlate || '').toLowerCase().includes(q) ||
         (s.vesselName || '').toLowerCase().includes(q) ||
         (s.contact?.name || '').toLowerCase().includes(q) ||
         (s.variety || s.order?.variety || '').toLowerCase().includes(q) ||
@@ -283,12 +288,12 @@ const ShipmentsListPage = ({ selectedCompany }) => {
       if (filters.advPayment.length && !filters.advPayment.includes(s.advancePaymentStatus || '')) return false;
       if (filters.customer.length   && !filters.customer.includes(s.contactId)) return false;
       if (filters.bol       && !(s.bolNumber || '').toLowerCase().includes(filters.bol.toLowerCase())) return false;
-      if (filters.container && !(s.containerNumber || '').toLowerCase().includes(filters.container.toLowerCase())) return false;
+      if (filters.container && !`${s.containerNumber || ''} ${s.truckPlate || ''}`.toLowerCase().includes(filters.container.toLowerCase())) return false;
       if (filters.vessel    && !(s.vesselName || '').toLowerCase().includes(filters.vessel.toLowerCase())) return false;
       if (filters.pol.length    && !filters.pol.includes(s.portOfLoading)) return false;
       if (filters.pod.length    && !filters.pod.includes(s.portOfDischarge)) return false;
-      if (filters.variety.length && !filters.variety.includes(s.variety || s.order?.variety)) return false;
-      if (filters.product.length && !filters.product.includes(s.product || s.order?.product || '')) return false;
+      if (filters.variety.length && !varietiesOf(s).some(v => filters.variety.includes(v))) return false;
+      if (filters.product.length && !productsOf(s).some(v => filters.product.includes(v))) return false;
       if (filters.pack.length    && !filters.pack.includes(s.packType || '')) return false;
       if (filters.grower.length  && !filters.grower.includes(s.grower || s.order?.grower || '')) return false;
       if (filters.etdFrom   && s.vesselDeparture && s.vesselDeparture < filters.etdFrom) return false;
@@ -719,7 +724,7 @@ const ShipmentsListPage = ({ selectedCompany }) => {
                   <td style={{ padding: '10px 12px', fontWeight: 700 }}>{s.bolNumber || '—'}</td>
                   <td style={{ padding: '10px 12px', fontFamily: 'monospace', fontSize: '0.78rem' }}>
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, verticalAlign: 'middle' }}>
-                      {s.containerNumber || '—'}
+                      {s.containerNumber || (s.truckPlate ? `🚚 ${s.truckPlate}` : '—')}
                       {hasFlaggedExpense(s) && (
                         <AlertTriangle size={13} style={{ color: '#ef4444', flexShrink: 0 }} title={flaggedReasons(s) || 'Flagged expense/revenue entry'} />
                       )}

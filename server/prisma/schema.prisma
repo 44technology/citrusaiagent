@@ -156,6 +156,7 @@ model Shipment {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
   origin          String?
+  truckPlate         String?   // road shipments: truck / trailer plate (NOT unique — the same truck makes many trips)
   originCountry      String?   // chosen from the country list (origin above can hold a port/free text)
   destinationCountry String?   // null on legacy rows = USA
 
@@ -219,6 +220,26 @@ model Shipment {
   activities       ShipmentActivity[]
   accountOfSale    AccountOfSale?
   invoices         Invoice[]
+  items            ShipmentItem[]
+}
+
+// One cargo line of a shipment (a truck can carry several products / varieties / packagings).
+// Shipment.product / variety / numberOfBoxes / grossWeight / packType / packBreakdown stay as a
+// summary derived from these lines, so lists, exports and older screens keep working.
+model ShipmentItem {
+  id          String   @id @default(uuid())
+  shipmentId  String
+  product     String?
+  variety     String?
+  packaging   String?  // e.g. "PCB212" or "5 KG"
+  boxes       Int?
+  netWeight   Float?   // kg
+  grossWeight Float?   // kg
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  shipment    Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+
+  @@index([shipmentId])
 }
 
 model Setting {

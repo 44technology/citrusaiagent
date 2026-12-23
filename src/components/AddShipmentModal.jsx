@@ -2,10 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { X, Ship, MapPin, Calendar, UserPlus, UserCheck, Plus, Edit3, Search, CheckCircle2, AlertCircle } from 'lucide-react';
 import { contactsApi, ordersApi, shipmentsApi, carriersApi } from '../services/api';
 import { formatFullDateUTC } from '../utils/dateUtils';
+import CargoLinesEditor, { EMPTY_LINE, toLines, validLines, sumLines, describeLines } from './CargoLinesEditor';
 
 const EMPTY_FORM = {
   contactId: '', orderId: '', label: '', origin: 'Morocco', destination: '', originCountry: 'Morocco', destinationCountry: 'USA',
-  vesselName: '', containerNumber: '', bolNumber: '',
+  vesselName: '', containerNumber: '', bolNumber: '', transport: 'SEA', truckPlate: '',
   vesselEta: '', vesselDeparture: '', vesselArrival: '',
   shippingLine: '', truckingCarrier: '', status: 'Pending', notes: '',
   portOfLoading: 'Port of Agadir', portOfDischarge: '', transshipmentPort: '',
@@ -36,6 +37,10 @@ const AddShipmentModal = ({ isOpen, onClose, onAdd, customers, initialData }) =>
   const [showManualSelect, setShowManualSelect] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [packRows, setPackRows] = useState([{ ...EMPTY_PACK_ROW }]);
+  // Mixed load: several products/varieties/packagings on one truck or container (cargo lines)
+  const [mixedLoad, setMixedLoad] = useState(false);
+  const [lines, setLines] = useState([{ ...EMPTY_LINE }]);
+  const isRoad = form.transport === 'ROAD';
 
   const updatePackRow = (idx, field, value) => setPackRows(prev => prev.map((r, i) => i === idx ? { ...r, [field]: value } : r));
   const addPackRow = () => setPackRows(prev => [...prev, { ...EMPTY_PACK_ROW }]);
@@ -58,6 +63,8 @@ const AddShipmentModal = ({ isOpen, onClose, onAdd, customers, initialData }) =>
           // legacy shipments have no country yet: origin text that is a listed country, destination = USA (all earlier business)
           originCountry:    initialData.originCountry || (COUNTRIES.includes(initialData.origin) ? initialData.origin : ''),
           destinationCountry: initialData.destinationCountry || 'USA',
+          transport:        initialData.transport || 'SEA',
+          truckPlate:       '',
           vesselName:       initialData.vesselName    || '',
           shippingLine:     initialData.shippingLine  || '',
           truckingCarrier:  initialData.truckingCarrier || '',
@@ -89,8 +96,15 @@ const AddShipmentModal = ({ isOpen, onClose, onAdd, customers, initialData }) =>
         setMatchedOrder(null);
         // Pack breakdown intentionally blank on clone — required, must be re-entered per container
         setPackRows([{ ...EMPTY_PACK_ROW }]);
+        // Cargo lines: keep the product mix of the cloned shipment, quantities must be re-entered
+        if (initialData.items?.length) {
+          setMixedLoad(true);
+          setLines(toLines(initialData.items).map(l => ({ ...l, boxes: '', netWeight: '', grossWeight: '' })));
+        } else { setMixedLoad(false); setLines([{ ...EMPTY_LINE }]); }
       } else {
         setForm(EMPTY_FORM);
+        setMixedLoad(false);
+        setLines([{ ...EMPTY_LINE }]);
         setRefIdInput('');
         setMatchedOrder(null);
         setPackRows([{ ...EMPTY_PACK_ROW }]);
@@ -214,6 +228,13 @@ const AddShipmentModal = ({ isOpen, onClose, onAdd, customers, initialData }) =>
       if (order) { applyOrder(order); return; }
     }
 
+    if (field === 'transport') {
+      // truck loads are almost always mixed; the default Agadir port is meaningless for a truck
+      setForm(prev => ({ ...prev, transport: value, portOfLoading: value === 'ROAD' && prev.portOfLoading === 'Port of Agadir' ? '' : prev.portOfLoading }));
+      if (value === 'ROAD') setMixedLoad(true);
+      return;
+    }
+
     if (field === 'product') {
       // changing the product clears a variety that belongs to another product
       setForm(prev => ({ ...prev, product: value, variety: PRODUCTS[value]?.includes(prev.variety) ? prev.variety : '' }));
@@ -231,9 +252,14 @@ const AddShipmentModal = ({ isOpen, onClose, onAdd, customers, initialData }) =>
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    // Box breakdown is required — at least one row with a pack type and quantity
+    // Cargo is required: mixed load = at least one product line with boxes; otherwise a box-breakdown row
     const validPackRows = packRows.filter(r => r.packType && parseInt(r.boxQty) > 0);
-    if (validPackRows.length === 0) {
+    const validCargoLines = mixedLoad ? validLines(lines) : [];
+    if (mixedLoad && validCargoLines.length === 0) {
+      alert('Please add at least one product line with a Product and a number of Boxes.');
+      return;
+    }
+    if (!mixedLoad && validPackRows.length === 0) {
       alert('Please add at least one box row with Pack Type and Box Qty.');
       return;
     }
@@ -312,18 +338,30 @@ const AddShipmentModal = ({ isOpen, onClose, onAdd, customers, initialData }) =>
       }
 
       // 3. Create shipment
-      const totalBoxes = validPackRows.reduce((s, r) => s + parseInt(r.boxQty), 0);
-      const packTypeSummary = [...new Set(validPackRows.map(r => r.packType))].join(' + ');
-      await onAdd({
-        ...form, contactId: finalContactId, orderId: finalOrderId,
-        numberOfBoxes: totalBoxes,
-        packType: packTypeSummary,
-        packBreakdown: JSON.stringify(validPackRows),
-      });
+      if (mixedLoad) {
+        // product / variety / boxes / packaging summaries are derived from the lines on the server
+        await onAdd({
+          ...form, contactId: finalContactId, orderId: finalOrderId,
+          items: validCargoLines,
+          numberOfBoxes: sumLines(validCargoLines).boxes,
+          cargoDescription: form.cargoDescription || describeLines(validCargoLines),
+        });
+      } else {
+        const totalBoxes = validPackRows.reduce((s, r) => s + parseInt(r.boxQty), 0);
+        const packTypeSummary = [...new Set(validPackRows.map(r => r.packType))].join(' + ');
+        await onAdd({
+          ...form, contactId: finalContactId, orderId: finalOrderId,
+          numberOfBoxes: totalBoxes,
+          packType: packTypeSummary,
+          packBreakdown: JSON.stringify(validPackRows),
+        });
+      }
 
       // 4. Reset & Close
       setForm({ ...EMPTY_FORM });
       setPackRows([{ ...EMPTY_PACK_ROW }]);
+      setMixedLoad(false);
+      setLines([{ ...EMPTY_LINE }]);
       setIsLabelManual(false);
       setIsNewCustomer(false);
       setRefIdInput('');
@@ -570,6 +608,46 @@ const AddShipmentModal = ({ isOpen, onClose, onAdd, customers, initialData }) =>
               </div>
             </div>
 
+            {/* Transport mode */}
+            <div>
+              <label className="shipment-label">Transport</label>
+              <div style={{ display: 'flex', gap: 8 }}>
+                {[['SEA', 'Sea (container)'], ['ROAD', 'Truck (road)']].map(([val, name]) => (
+                  <button key={val} type="button" onClick={() => handleChange('transport', val)}
+                    className={form.transport === val ? 'btn btn-primary' : 'btn btn-glass'}
+                    style={{ flex: 1, padding: '6px 10px', fontSize: '0.82rem' }}>{name}</button>
+                ))}
+              </div>
+            </div>
+
+            {isRoad && (
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
+                <div>
+                  <label className="shipment-label">Truck / Trailer #</label>
+                  <input type="text" className="ui-input" placeholder="e.g. 779-04"
+                    value={form.truckPlate} onChange={(e) => handleChange('truckPlate', e.target.value)} />
+                </div>
+                <div>
+                  <label className="shipment-label">Trucking Carrier</label>
+                  <select className="ui-input" value={form.truckingCarrier} onChange={(e) => handleChange('truckingCarrier', e.target.value)}>
+                    <option value="">— Select Trucking —</option>
+                    {(form.truckingCarrier && !carriers.some(c => c.type === 'Trucking' && c.name === form.truckingCarrier)) && (
+                      <option value={form.truckingCarrier}>{form.truckingCarrier}</option>
+                    )}
+                    {carriers.filter(c => c.type === 'Trucking').map(c => (
+                      <option key={c.id} value={c.name}>{c.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="shipment-label">CMR / Invoice #</label>
+                  <input type="text" className="ui-input" placeholder="CMR or invoice no."
+                    value={form.bolNumber} onChange={(e) => handleChange('bolNumber', e.target.value)} />
+                </div>
+              </div>
+            )}
+
+            {!isRoad && (<>
             {/* Vessel Info Row */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
               <div>
@@ -623,6 +701,8 @@ const AddShipmentModal = ({ isOpen, onClose, onAdd, customers, initialData }) =>
               </div>
             </div>
 
+            </>)}
+
             {/* Cargo */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
               <div>
@@ -637,6 +717,18 @@ const AddShipmentModal = ({ isOpen, onClose, onAdd, customers, initialData }) =>
               </div>
             </div>
 
+            {/* Mixed load toggle */}
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.84rem', cursor: 'pointer' }}>
+              <input type="checkbox" checked={mixedLoad} onChange={e => setMixedLoad(e.target.checked)} />
+              Mixed load — several products / varieties / packagings in this {isRoad ? 'truck' : 'container'}
+            </label>
+
+            {mixedLoad ? (
+              <div>
+                <label className="shipment-label">Cargo lines *</label>
+                <CargoLinesEditor lines={lines} onChange={setLines} />
+              </div>
+            ) : (<>
             {/* Box breakdown — a container can mix several pack weights */}
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
@@ -673,6 +765,8 @@ const AddShipmentModal = ({ isOpen, onClose, onAdd, customers, initialData }) =>
               )}
             </div>
 
+            </>)}
+
             {/* Grower / Product / Variety */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
               <div>
@@ -682,6 +776,7 @@ const AddShipmentModal = ({ isOpen, onClose, onAdd, customers, initialData }) =>
                   {growers.map(g => <option key={g.id} value={g.name}>{g.name}</option>)}
                 </select>
               </div>
+              {!mixedLoad && (<>
               <div>
                 <label className="shipment-label">Product</label>
                 <select className="ui-input" value={form.product} onChange={e => handleChange('product', e.target.value)}>
@@ -698,6 +793,7 @@ const AddShipmentModal = ({ isOpen, onClose, onAdd, customers, initialData }) =>
                   ))}
                 </select>
               </div>
+              </>)}
             </div>
 
             {/* Category / QC Score / Gate-in Empty Date (ATA) */}

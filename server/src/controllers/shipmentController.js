@@ -28,7 +28,43 @@ const SHIPMENT_INCLUDE = {
   order: { select: { id: true, referenceId: true, product: true, variety: true, purchasePrice: true } },
   events: { orderBy: { eventDate: 'asc' } },
   expenses: { orderBy: { createdAt: 'asc' } },
+  items: { orderBy: { sortOrder: 'asc' } },
   activities: { orderBy: { createdAt: 'desc' }, take: 50 },
+};
+
+// ─── Cargo lines ────────────────────────────────────────────
+const numOrNull = (v) => { const n = parseFloat(v); return Number.isFinite(n) ? n : null; };
+const intOrNull = (v) => { const n = parseInt(v); return Number.isFinite(n) ? n : null; };
+
+// Clean the lines sent by the UI; rows with nothing meaningful are dropped.
+const cleanItems = (items) => (Array.isArray(items) ? items : [])
+  .map((it, i) => ({
+    product: String(it.product || '').trim() || null,
+    variety: String(it.variety || '').trim() || null,
+    packaging: String(it.packaging || '').trim() || null,
+    boxes: intOrNull(it.boxes),
+    netWeight: numOrNull(it.netWeight),
+    grossWeight: numOrNull(it.grossWeight),
+    sortOrder: i,
+  }))
+  .filter(it => it.product || it.variety || it.boxes);
+
+// Summary fields kept on the Shipment itself (what lists/exports/older screens read).
+const summarizeItems = (rows) => {
+  const uniq = (arr) => [...new Set(arr.filter(Boolean))];
+  const gross = rows.reduce((s, r) => s + (r.grossWeight || 0), 0);
+  const byPack = {};
+  rows.forEach(r => { if (r.packaging && r.boxes) byPack[r.packaging] = (byPack[r.packaging] || 0) + r.boxes; });
+  return {
+    product: uniq(rows.map(r => r.product)).join(' + ') || null,
+    variety: uniq(rows.map(r => r.variety)).join(', ') || null,
+    numberOfBoxes: rows.reduce((s, r) => s + (r.boxes || 0), 0) || null,
+    grossWeight: gross || null,
+    packType: Object.keys(byPack).join(' + ') || null,
+    packBreakdown: Object.keys(byPack).length
+      ? JSON.stringify(Object.entries(byPack).map(([packType, boxQty]) => ({ packType, boxQty })))
+      : null,
+  };
 };
 
 const logActivity = async (shipmentId, userName, action, detail = null) => {
@@ -89,6 +125,7 @@ export const createShipment = async (req, res) => {
       // Container & cargo
       containerType, sealNumber, cargoDescription, grossWeight, numberOfBoxes,
       pallets, packType, packBreakdown, product, variety, grower, category, qcArrival, gateInEmptyDate,
+      transport, truckPlate,
       soNumber, poNumber, isfSentDate, containerLastFreeDay,
       // Reefer
       reeferTempSet, reeferTempActual, humidity, ventilation, co2Level
@@ -110,9 +147,15 @@ export const createShipment = async (req, res) => {
       if (dup) return res.status(400).json({ error: `Reference ID "${referenceId}" is already used by another shipment.` });
     }
 
+    // Cargo lines (mixed loads): when present they define the summary fields
+    const itemRows = cleanItems(req.body.items);
+    const itemSummary = itemRows.length ? summarizeItems(itemRows) : null;
+
     const shipment = await prisma.shipment.create({
       data: {
         label, referenceId: referenceId || null,
+        transport: transport || null,
+        truckPlate: String(truckPlate || '').trim() || null,
         origin: origin || null, destination: destination || portOfDischarge || 'TBD',
         originCountry: originCountry || null, destinationCountry: destinationCountry || null,
         vesselName: vesselName || null, containerNumber: containerNumber || null,
@@ -134,13 +177,14 @@ export const createShipment = async (req, res) => {
         containerType: containerType || null,
         sealNumber: sealNumber || null,
         cargoDescription: cargoDescription || null,
-        grossWeight: grossWeight ? parseFloat(grossWeight) : null,
-        numberOfBoxes: numberOfBoxes ? parseInt(numberOfBoxes) : null,
+        grossWeight: itemSummary ? (itemSummary.grossWeight ?? (grossWeight ? parseFloat(grossWeight) : null)) : (grossWeight ? parseFloat(grossWeight) : null),
+        numberOfBoxes: itemSummary ? itemSummary.numberOfBoxes : (numberOfBoxes ? parseInt(numberOfBoxes) : null),
         pallets: pallets ? parseInt(pallets) : null,
-        packType: packType || null,
-        packBreakdown: packBreakdown || null,
-        product: product || null,
-        variety: variety || null,
+        packType: itemSummary ? itemSummary.packType : (packType || null),
+        packBreakdown: itemSummary ? itemSummary.packBreakdown : (packBreakdown || null),
+        product: itemSummary ? itemSummary.product : (product || null),
+        variety: itemSummary ? itemSummary.variety : (variety || null),
+        ...(itemRows.length ? { items: { create: itemRows } } : {}),
         grower: grower || null,
         category: category || null,
         qcArrival: qcArrival || null,
@@ -237,6 +281,12 @@ export const updateShipment = async (req, res) => {
     const userName = req.user?.username || 'Unknown';
     const data = { ...req.body };
 
+    // Cargo lines: replace the whole set and refresh the summary fields (applied with the update below)
+    const itemsProvided = Array.isArray(req.body.items);
+    const itemRows = itemsProvided ? cleanItems(req.body.items) : [];
+    delete data.items;
+    if (itemsProvided && itemRows.length) Object.assign(data, summarizeItems(itemRows));
+
     if (data.vesselEta !== undefined) data.vesselEta = parseDateUTC(data.vesselEta);
     if (data.vesselDeparture !== undefined) data.vesselDeparture = parseDateUTC(data.vesselDeparture);
     if (data.vesselArrival !== undefined) data.vesselArrival = parseDateUTC(data.vesselArrival);
@@ -327,7 +377,7 @@ export const updateShipment = async (req, res) => {
 
     // Only keep known Shipment fields
     const ALLOWED = new Set([
-      'label','shipmentRefId','origin','destination','originCountry','destinationCountry','vesselName','containerNumber',
+      'label','shipmentRefId','origin','destination','originCountry','destinationCountry','transport','truckPlate','vesselName','containerNumber',
       'bolNumber','vesselEta','vesselDeparture','vesselArrival','shippingLine','truckingCarrier',
       'status','notes',
       'portOfLoading','portOfDischarge','transshipmentPort',
@@ -342,6 +392,13 @@ export const updateShipment = async (req, res) => {
     if (orderRelation !== undefined) data.order = orderRelation;
     if (contactRelation !== undefined) data.contact = contactRelation;
 
+    if (itemsProvided) {
+      // lines are replaced together with the shipment fields, in one transaction
+      await prisma.$transaction([
+        prisma.shipmentItem.deleteMany({ where: { shipmentId: req.params.id } }),
+        ...(itemRows.length ? [prisma.shipmentItem.createMany({ data: itemRows.map(r => ({ ...r, shipmentId: req.params.id })) })] : []),
+      ]);
+    }
     const shipment = await prisma.shipment.update({
       where: { id: req.params.id },
       data,
