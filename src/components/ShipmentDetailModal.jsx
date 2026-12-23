@@ -870,6 +870,8 @@ const EXPENSE_TYPES = [
 const SALES_TYPES = ['Firm Price', 'Open Price'];
 
 // Types priced as Box Qty × Box Price (amount auto-calculated)
+// Retired from the UI: can no longer be added, but existing entries keep showing, stay editable and still count in totals.
+const RETIRED_EXPENSE_TYPES = ['CustomerPrice', 'ExpectedReturn'];
 const BOX_CALC_TYPES = ['PurchaseOfGoods', 'CustomerPrice', 'ExpectedReturn'];
 // Revenue types — Customer Price is the sales invoice to the customer (real
 // income), unlike Purchase of Goods (the grower's cost).
@@ -961,7 +963,7 @@ const AddExpenseModal = ({ shipmentId, shipment, expenses, editingExpense, onClo
           <div>
             <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600, display: 'block', marginBottom: 6 }}>TYPE</label>
             <select className="ui-select" value={type} onChange={e => setType(e.target.value)} style={{ width: '100%' }}>
-              {EXPENSE_TYPES.map(t => <option key={t.value} value={t.value}>{t.label}{t.desc ? ` — ${t.desc}` : ''}</option>)}
+              {EXPENSE_TYPES.filter(t => !RETIRED_EXPENSE_TYPES.includes(t.value) || t.value === editingExpense?.type).map(t => <option key={t.value} value={t.value}>{t.label}{t.desc ? ` — ${t.desc}` : ''}</option>)}
             </select>
           </div>
 
@@ -1077,12 +1079,6 @@ const ExpensesPanel = ({ shipment, canEdit }) => {
 
   const typeLabel = (t) => EXPENSE_TYPES.find(x => x.value === t)?.label || t;
 
-  // Customer Price vs Expected Return — comparison only, not counted in totals
-  const customerPriceTotal = expenses.filter(e => e.type === 'CustomerPrice').reduce((s, e) => s + (e.amount || 0), 0);
-  const expectedReturnTotal = expenses.filter(e => e.type === 'ExpectedReturn').reduce((s, e) => s + (e.amount || 0), 0);
-  const hasComparison = customerPriceTotal > 0 && expectedReturnTotal > 0;
-  const returnDelta = customerPriceTotal - expectedReturnTotal;
-
   return (
     <div className="glass-panel" style={{ padding: 14 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14 }}>
@@ -1110,27 +1106,6 @@ const ExpensesPanel = ({ shipment, canEdit }) => {
           </div>
         ))}
       </div>
-
-      {hasComparison && (() => {
-        const mismatch = Math.abs(returnDelta) > 0.005;
-        return (
-          <div style={{
-            display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', marginBottom: 14, borderRadius: 8,
-            background: mismatch ? 'rgba(239,68,68,0.08)' : 'rgba(255,255,255,0.03)',
-            border: `1px solid ${mismatch ? 'rgba(239,68,68,0.25)' : 'var(--border-glass)'}`,
-          }}>
-            {mismatch && <AlertTriangle size={14} style={{ color: '#ef4444', flexShrink: 0 }} />}
-            <span style={{ fontSize: '0.78rem', color: 'var(--text-secondary)' }}>
-              Customer Price <strong>${customerPriceTotal.toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong> vs Expected Return <strong>${expectedReturnTotal.toLocaleString('en-US', { minimumFractionDigits: 2 })}</strong>
-            </span>
-            {mismatch && (
-              <span style={{ marginLeft: 'auto', fontWeight: 700, fontSize: '0.82rem', color: '#ef4444' }}>
-                ${Math.abs(returnDelta).toLocaleString('en-US', { minimumFractionDigits: 2 })} off
-              </span>
-            )}
-          </div>
-        );
-      })()}
 
       {expenses.length === 0 ? (
         <div style={{ textAlign: 'center', padding: '16px 0', color: 'var(--text-muted)', fontSize: '0.82rem' }}>No entries yet.</div>
