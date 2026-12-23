@@ -277,6 +277,19 @@ export const updateShipment = async (req, res) => {
     const STRIP = ['id','contact','events','expenses','order','createdAt','updatedAt','documents','companyId'];
     STRIP.forEach(f => delete data[f]);
 
+    // Blank identifiers must be NULL, never '' — several of these are unique in the database,
+    // so two shipments with an empty Container # would otherwise collide.
+    for (const k of ['containerNumber', 'bolNumber', 'soNumber', 'poNumber', 'sealNumber']) {
+      if (typeof data[k] === 'string') data[k] = data[k].trim() || null;
+    }
+    if (data.containerNumber) {
+      const dupContainer = await prisma.shipment.findFirst({
+        where: { containerNumber: data.containerNumber, NOT: { id: req.params.id } },
+        select: { id: true },
+      });
+      if (dupContainer) return res.status(400).json({ error: `Container number "${data.containerNumber}" already exists on another shipment.` });
+    }
+
     // Handle referenceId: try to link to order, else store as shipmentRefId
     let orderRelation = undefined;
     if (data.referenceId !== undefined) {
