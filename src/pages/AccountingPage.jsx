@@ -8,6 +8,8 @@ import { accountingApi, paymentsApi, shipmentsApi, documentsApi, contactsApi } f
 import { Loader2, FolderOpen, Eye, Download, UploadCloud } from 'lucide-react';
 import AccountOfSaleModal from '../components/AccountOfSaleModal';
 import { formatFullDateUTC } from '../utils/dateUtils';
+import FxRateField from '../components/FxRateField';
+import { CURRENCIES, currencyLabel, fmtMoney, usdOf, isForeign } from '../utils/money';
 
 // ─── PO Documents Modal ─────────────────────────────────────────────────────
 const PODocsModal = ({ po, onClose }) => {
@@ -145,8 +147,8 @@ const PaymentProgress = ({ invoice }) => {
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', marginBottom: 4 }}>
-        <span className="text-muted">Paid: <strong style={{ color: '#22c55e' }}>{fmt(paid)}</strong></span>
-        <span className="text-muted">Remaining: <strong style={{ color: pct < 100 ? '#ef4444' : '#22c55e' }}>{fmt(total - paid)}</strong></span>
+        <span className="text-muted">Paid: <strong style={{ color: '#22c55e' }}>{fmtMoney(paid, invoice.currency || 'USD')}</strong></span>
+        <span className="text-muted">Remaining: <strong style={{ color: pct < 100 ? '#ef4444' : '#22c55e' }}>{fmtMoney(total - paid, invoice.currency || 'USD')}</strong></span>
       </div>
       <div style={{ height: 6, borderRadius: 3, background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
         <div style={{ height: '100%', width: `${pct}%`, borderRadius: 3, background: pct >= 100 ? '#22c55e' : pct > 0 ? '#fbbf24' : '#ef4444', transition: 'width 0.4s ease' }} />
@@ -161,12 +163,13 @@ const PaymentModal = ({ invoice, onClose, onSaved, editingPayment }) => {
   const isEdit = !!editingPayment;
   const remaining = invoice.amount - paidAmount(invoice) + (isEdit ? editingPayment.amount : 0);
   const [form, setForm] = useState(() => isEdit ? {
+    fxRate: editingPayment.currency && editingPayment.currency !== 'USD' ? String(editingPayment.fxRate ?? '') : '',
     amount: String(editingPayment.amount ?? ''),
     method: editingPayment.method || 'Bank Transfer',
     reference: editingPayment.reference || '',
     notes: editingPayment.notes || '',
     paidAt: editingPayment.paidAt ? editingPayment.paidAt.slice(0, 10) : new Date().toISOString().slice(0, 10),
-  } : { amount: remaining > 0 ? remaining.toFixed(2) : '', method: 'Bank Transfer', reference: '', notes: '', paidAt: new Date().toISOString().slice(0, 10) });
+  } : { fxRate: '', amount: remaining > 0 ? remaining.toFixed(2) : '', method: 'Bank Transfer', reference: '', notes: '', paidAt: new Date().toISOString().slice(0, 10) });
   const [receiptFile, setReceiptFile] = useState(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -207,21 +210,22 @@ const PaymentModal = ({ invoice, onClose, onSaved, editingPayment }) => {
 
         <div style={{ background: 'rgba(255,107,0,0.08)', border: '1px solid rgba(255,107,0,0.2)', borderRadius: 10, padding: '12px 16px', marginBottom: 20 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem' }}>
-            <span className="text-muted">Invoice Total</span><strong>{fmt(invoice.amount)}</strong>
+            <span className="text-muted">Invoice Total</span><strong>{fmtMoney(invoice.amount, invoice.currency || 'USD')}</strong>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem', marginTop: 4 }}>
-            <span className="text-muted">Already Paid</span><strong style={{ color: '#22c55e' }}>{fmt(paidAmount(invoice))}</strong>
+            <span className="text-muted">Already Paid</span><strong style={{ color: '#22c55e' }}>{fmtMoney(paidAmount(invoice), invoice.currency || 'USD')}</strong>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.88rem', marginTop: 4 }}>
-            <span className="text-muted">Remaining</span><strong style={{ color: remaining > 0 ? '#ef4444' : '#22c55e' }}>{fmt(remaining)}</strong>
+            <span className="text-muted">Remaining</span><strong style={{ color: remaining > 0 ? '#ef4444' : '#22c55e' }}>{fmtMoney(remaining, invoice.currency || 'USD')}</strong>
           </div>
         </div>
 
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div>
-            <label className="text-muted" style={{ fontSize: '0.8rem', display: 'block', marginBottom: 4 }}>Amount ($) *</label>
+            <label className="text-muted" style={{ fontSize: '0.8rem', display: 'block', marginBottom: 4 }}>Amount ({invoice.currency || 'USD'}) *</label>
             <input className="ui-input" type="number" step="0.01" min="0.01" value={form.amount} onChange={e => set('amount', e.target.value)} required />
           </div>
+          <FxRateField currency={invoice.currency || 'USD'} date={form.paidAt} value={form.fxRate} onChange={v => set('fxRate', v)} amount={form.amount} />
           <div>
             <label className="text-muted" style={{ fontSize: '0.8rem', display: 'block', marginBottom: 4 }}>Payment Method</label>
             <select className="ui-input" value={form.method} onChange={e => set('method', e.target.value)}>
@@ -377,7 +381,8 @@ const InvoiceDetail = ({ invoice, onBack, onRefresh }) => {
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
         <div className="glass-panel" style={{ padding: 20 }}>
           <p className="text-muted" style={{ fontSize: '0.78rem', marginBottom: 6 }}>TOTAL AMOUNT</p>
-          <p style={{ fontSize: '1.8rem', fontWeight: 700, color: 'var(--orange-primary)' }}>{fmt(invoice.amount)}</p>
+          <p style={{ fontSize: '1.8rem', fontWeight: 700, color: 'var(--orange-primary)' }}>{fmtMoney(invoice.amount, invoice.currency || 'USD')}</p>
+          {isForeign(invoice) && <p style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-muted)' }}>≈ {fmtMoney(usdOf(invoice), 'USD')} USD <span style={{ fontSize: '0.75rem' }}>(1 {invoice.currency} = {Number(invoice.fxRate).toFixed(4)} USD)</span></p>}
           <div style={{ marginTop: 12 }}><PaymentProgress invoice={invoice} /></div>
         </div>
         <div className="glass-panel" style={{ padding: 20 }}>
@@ -479,7 +484,7 @@ const InvoiceDetail = ({ invoice, onBack, onRefresh }) => {
               {(invoice.payments || []).map(p => (
                 <tr key={p.id} className="shipment-card">
                   <td>{formatFullDateUTC(p.paidAt)}</td>
-                  <td style={{ fontWeight: 700, color: '#22c55e' }}>{fmt(p.amount)}</td>
+                  <td style={{ fontWeight: 700, color: '#22c55e' }}>{fmtMoney(p.amount, p.currency || 'USD')}{isForeign(p) && <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)' }}>≈ {fmtMoney(usdOf(p), 'USD')}</div>}</td>
                   <td><span style={{ background: 'rgba(255,107,0,0.1)', color: 'var(--orange-primary)', padding: '2px 10px', borderRadius: 12, fontSize: '0.78rem' }}>{p.method}</span></td>
                   <td className="text-muted" style={{ fontSize: '0.85rem' }}>{p.reference || '—'}</td>
                   <td className="text-muted" style={{ fontSize: '0.82rem' }}>{p.notes || '—'}</td>
@@ -499,8 +504,8 @@ const InvoiceDetail = ({ invoice, onBack, onRefresh }) => {
 
         {(invoice.payments || []).length > 0 && (
           <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border-glass)', display: 'flex', justifyContent: 'flex-end', gap: 32, fontSize: '0.9rem' }}>
-            <span className="text-muted">Total Paid: <strong style={{ color: '#22c55e' }}>{fmt(paid)}</strong></span>
-            <span className="text-muted">Outstanding: <strong style={{ color: remaining > 0 ? '#ef4444' : '#22c55e' }}>{fmt(Math.max(remaining, 0))}</strong></span>
+            <span className="text-muted">Total Paid: <strong style={{ color: '#22c55e' }}>{fmtMoney(paid, invoice.currency || 'USD')}</strong></span>
+            <span className="text-muted">Outstanding: <strong style={{ color: remaining > 0 ? '#ef4444' : '#22c55e' }}>{fmtMoney(Math.max(remaining, 0), invoice.currency || 'USD')}</strong></span>
           </div>
         )}
       </div>
@@ -611,13 +616,15 @@ const CreateInvoiceModal = ({ onClose, onSaved, editingInvoice }) => {
     invoiceNumber: editingInvoice.invoiceNumber,
     type: editingInvoice.type,
     amount: String(editingInvoice.amount ?? ''),
+    currency: editingInvoice.currency || 'USD',
+    fxRate: editingInvoice.currency && editingInvoice.currency !== 'USD' ? String(editingInvoice.fxRate ?? '') : '',
     issueDate: editingInvoice.issueDate ? editingInvoice.issueDate.slice(0, 10) : new Date().toISOString().slice(0, 10),
     dueDate: editingInvoice.dueDate ? editingInvoice.dueDate.slice(0, 10) : '',
     notes: editingInvoice.notes || '',
     bcUrl: editingInvoice.bcUrl || '',
     contactId: editingInvoice.contactId || editingInvoice.order?.contactId || '',
     shipmentId: editingInvoice.shipmentId || '',
-  } : { invoiceNumber: `INV-${Date.now()}`, type: 'Sales', amount: '', issueDate: new Date().toISOString().slice(0, 10), dueDate: '', notes: '', bcUrl: '', contactId: '', shipmentId: '' });
+  } : { invoiceNumber: `INV-${Date.now()}`, type: 'Sales', amount: '', currency: 'USD', fxRate: '', issueDate: new Date().toISOString().slice(0, 10), dueDate: '', notes: '', bcUrl: '', contactId: '', shipmentId: '' });
   const [shipments, setShipments] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [invoiceFile, setInvoiceFile] = useState(null);
@@ -650,7 +657,8 @@ const CreateInvoiceModal = ({ onClose, onSaved, editingInvoice }) => {
     : shipments;
 
   const handleCustomerChange = (contactId) => {
-    setForm(f => ({ ...f, contactId, shipmentId: '', orderId: '' }));
+    const cc = customers.find(c => c.id === contactId)?.currency;
+    setForm(f => ({ ...f, contactId, shipmentId: '', orderId: '', ...(!isEdit && cc ? { currency: cc, fxRate: '' } : {}) }));
     setExistingInvoiceDocs([]);
   };
 
@@ -729,8 +737,18 @@ const CreateInvoiceModal = ({ onClose, onSaved, editingInvoice }) => {
             </>
           )}
           <div>
-            <label className="text-muted" style={{ fontSize: '0.8rem', display: 'block', marginBottom: 4 }}>Amount ($) *</label>
+            <label className="text-muted" style={{ fontSize: '0.8rem', display: 'block', marginBottom: 4 }}>Amount ({form.currency}) *</label>
             <input className="ui-input" type="number" step="0.01" min="0" value={form.amount} onChange={e => set('amount', e.target.value)} required />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: form.currency === 'USD' ? '1fr' : '1fr 1fr', gap: 12 }}>
+            <div>
+              <label className="text-muted" style={{ fontSize: '0.8rem', display: 'block', marginBottom: 4 }}>Currency</label>
+              <select className="ui-input" value={form.currency} disabled={isEdit && (editingInvoice.payments || []).length > 0}
+                onChange={e => set('currency', e.target.value)}>
+                {CURRENCIES.map(c => <option key={c} value={c}>{currencyLabel(c)}</option>)}
+              </select>
+            </div>
+            <FxRateField currency={form.currency} date={form.issueDate} value={form.fxRate} onChange={v => set('fxRate', v)} amount={form.amount} />
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             <div>
@@ -866,8 +884,9 @@ const AccountingPage = ({ selectedCompany }) => {
   );
 
   // Summary stats
-  const totalOutstanding = invoices.filter(i => i.type === 'Sales' && i.status !== 'Paid').reduce((s, i) => s + (i.amount - paidAmount(i)), 0);
-  const totalCollected = invoices.filter(i => i.type === 'Sales').reduce((s, i) => s + paidAmount(i), 0);
+  // Totals are in USD equivalents: outstanding at the invoice rate, collected at each payment's own rate
+  const totalOutstanding = invoices.filter(i => i.type === 'Sales' && i.status !== 'Paid').reduce((s, i) => s + (i.amount - paidAmount(i)) * (i.fxRate || 1), 0);
+  const totalCollected = invoices.filter(i => i.type === 'Sales').reduce((s, i) => s + (i.payments || []).reduce((a, p) => a + usdOf(p), 0), 0);
   const overdueCount = invoices.filter(i => i.status !== 'Paid' && i.dueDate && new Date(i.dueDate) < new Date()).length;
 
   if (selectedInvoice) {
@@ -903,11 +922,11 @@ const AccountingPage = ({ selectedCompany }) => {
       {/* Summary Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
         <div className="glass-panel" style={{ padding: '16px 20px' }}>
-          <p className="text-muted" style={{ fontSize: '0.78rem', marginBottom: 6 }}>TOTAL COLLECTED (SALES)</p>
+          <p className="text-muted" style={{ fontSize: '0.78rem', marginBottom: 6 }}>TOTAL COLLECTED (SALES, USD eq.)</p>
           <p style={{ fontSize: '1.6rem', fontWeight: 700, color: '#22c55e' }}>{fmt(totalCollected)}</p>
         </div>
         <div className="glass-panel" style={{ padding: '16px 20px' }}>
-          <p className="text-muted" style={{ fontSize: '0.78rem', marginBottom: 6 }}>OUTSTANDING BALANCE</p>
+          <p className="text-muted" style={{ fontSize: '0.78rem', marginBottom: 6 }}>OUTSTANDING BALANCE (USD eq.)</p>
           <p style={{ fontSize: '1.6rem', fontWeight: 700, color: 'var(--orange-primary)' }}>{fmt(totalOutstanding)}</p>
         </div>
         <div className="glass-panel" style={{ padding: '16px 20px' }}>
@@ -1037,8 +1056,8 @@ const AccountingPage = ({ selectedCompany }) => {
                       )}
                     </td>
                     <td className="text-muted" style={{ fontSize: '0.85rem' }}>{inv.shipment?.containerNumber || '—'}</td>
-                    <td style={{ fontWeight: 700 }}>{fmt(inv.amount)}</td>
-                    <td style={{ color: inv.amount - paid > 0 ? '#ef4444' : '#22c55e', fontWeight: 600 }}>{fmt(Math.max(inv.amount - paid, 0))}</td>
+                    <td style={{ fontWeight: 700 }}>{fmtMoney(inv.amount, inv.currency || 'USD')}{isForeign(inv) && <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)' }}>≈ {fmtMoney(usdOf(inv), 'USD')}</div>}</td>
+                    <td style={{ color: inv.amount - paid > 0 ? '#ef4444' : '#22c55e', fontWeight: 600 }}>{fmtMoney(Math.max(inv.amount - paid, 0), inv.currency || 'USD')}</td>
                     <td style={{ minWidth: 100 }}>
                       <div style={{ height: 5, borderRadius: 3, background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
                         <div style={{ height: '100%', width: `${pct}%`, borderRadius: 3, background: pct >= 100 ? '#22c55e' : pct > 0 ? '#fbbf24' : '#ef4444' }} />
@@ -1233,8 +1252,8 @@ const AccountingPage = ({ selectedCompany }) => {
                   </td></tr>
                 ) : withActivity.map((s, i) => {
                   const refId = s.order?.referenceId || s.shipmentRefId;
-                  const rev = (s.expenses || []).filter(e => e.isRevenue).reduce((a, e) => a + (e.amount || 0), 0);
-                  const exp = (s.expenses || []).filter(e => !e.isRevenue).reduce((a, e) => a + (e.amount || 0), 0);
+                  const rev = (s.expenses || []).filter(e => e.isRevenue).reduce((a, e) => a + usdOf(e), 0);
+                  const exp = (s.expenses || []).filter(e => !e.isRevenue).reduce((a, e) => a + usdOf(e), 0);
                   const net = rev - exp;
                   return (
                     <tr key={s.id} style={{ borderTop: '1px solid var(--border-glass-light)', background: i % 2 === 0 ? 'transparent' : 'rgba(255,255,255,0.01)' }}>

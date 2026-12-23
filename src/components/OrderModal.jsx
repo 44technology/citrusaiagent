@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { ShoppingBag, X, Loader2, Plus, Trash2, Calculator, FileText, Receipt, Ship, CheckCircle2, Link2, Unlink } from 'lucide-react';
 import { contactsApi, portsApi, shipmentsApi } from '../services/api';
+import FxRateField from './FxRateField';
+import { CURRENCIES, currencyLabel } from '../utils/money';
 import PortSelect from './PortSelect';
 
 import { PRODUCTS } from '../constants/products';
@@ -15,6 +17,8 @@ const EMPTY = {
   boxQuantity: '',
   purchasePrice: '',
   salePrice: '',
+  currency: 'USD',   // USD | EUR | CAD — currency of this offer's prices
+  fxRate: '',        // USD per 1 unit of currency (auto-filled, editable)
   expense: '',
   week: '',
   departureWeek: '',
@@ -83,7 +87,9 @@ const Field = ({ label, children, span2 = false }) => (
 );
 
 // ── Inline P&L Calculator ────────────────────────────────────
-const OrderPLCalculator = ({ totalPrice, totalBoxQty }) => {
+const SYM = { USD: '$', EUR: '€', CAD: 'C$' };
+const OrderPLCalculator = ({ totalPrice, totalBoxQty, currency = 'USD' }) => {
+  const sym = SYM[currency] || '$';
   const [open, setOpen] = useState(false);
   const [salePrice, setSalePrice] = useState('');
   const [freight, setFreight] = useState('');
@@ -124,34 +130,34 @@ const OrderPLCalculator = ({ totalPrice, totalBoxQty }) => {
       {/* Purchase total (from box rows) */}
       <div style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', background: 'rgba(255,255,255,0.03)', borderRadius: 8, marginBottom: 10 }}>
         <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Total Purchase (from box rows)</span>
-        <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>${totalPrice.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
+        <span style={{ fontWeight: 700, color: 'var(--text-primary)' }}>{sym}{totalPrice.toLocaleString('en-US', { minimumFractionDigits: 2 })}</span>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
         <div>
-          <label style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>SALE PRICE / BOX ($)</label>
+          <label style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>SALE PRICE / BOX ({currency})</label>
           <input type="number" step="0.01" className="ui-input" placeholder="0.00" value={salePrice} onChange={e => setSalePrice(e.target.value)} style={{ fontSize: '0.84rem' }} />
         </div>
         <div>
-          <label style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>FREIGHT ($)</label>
+          <label style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>FREIGHT ({currency})</label>
           <input type="number" step="0.01" className="ui-input" placeholder="0.00" value={freight} onChange={e => setFreight(e.target.value)} style={{ fontSize: '0.84rem' }} />
         </div>
         <div>
-          <label style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>CUSTOMS ($)</label>
+          <label style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>CUSTOMS ({currency})</label>
           <input type="number" step="0.01" className="ui-input" placeholder="0.00" value={customs} onChange={e => setCustoms(e.target.value)} style={{ fontSize: '0.84rem' }} />
         </div>
         <div>
-          <label style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>HANDLING ($)</label>
+          <label style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>HANDLING ({currency})</label>
           <input type="number" step="0.01" className="ui-input" placeholder="0.00" value={handling} onChange={e => setHandling(e.target.value)} style={{ fontSize: '0.84rem' }} />
         </div>
         <div>
-          <label style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>OTHER EXPENSE ($)</label>
+          <label style={{ fontSize: '0.68rem', fontWeight: 600, color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>OTHER EXPENSE ({currency})</label>
           <input type="number" step="0.01" className="ui-input" placeholder="0.00" value={otherExp} onChange={e => setOtherExp(e.target.value)} style={{ fontSize: '0.84rem' }} />
         </div>
         <div style={{ display: 'flex', alignItems: 'flex-end' }}>
           <div style={{ width: '100%', padding: '8px 12px', borderRadius: 8, background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.2)' }}>
             <div style={{ fontSize: '0.65rem', color: '#f59e0b', fontWeight: 700, marginBottom: 2 }}>TOTAL EXPENSE</div>
-            <div style={{ fontSize: '1rem', fontWeight: 800, color: '#f59e0b' }}>${totalExpense.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
+            <div style={{ fontSize: '1rem', fontWeight: 800, color: '#f59e0b' }}>{sym}{totalExpense.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
           </div>
         </div>
       </div>
@@ -160,15 +166,15 @@ const OrderPLCalculator = ({ totalPrice, totalBoxQty }) => {
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginTop: 6 }}>
         <div style={{ padding: '10px 12px', borderRadius: 8, background: 'rgba(255,255,255,0.03)', textAlign: 'center' }}>
           <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)', fontWeight: 600, marginBottom: 2 }}>TOTAL SALE</div>
-          <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#22c55e' }}>${totalSale.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
+          <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#22c55e' }}>{sym}{totalSale.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
         </div>
         <div style={{ padding: '10px 12px', borderRadius: 8, background: 'rgba(255,255,255,0.03)', textAlign: 'center' }}>
           <div style={{ fontSize: '0.65rem', color: 'var(--text-muted)', fontWeight: 600, marginBottom: 2 }}>TOTAL COST</div>
-          <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#ef4444' }}>${(totalPrice + totalExpense).toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
+          <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#ef4444' }}>{sym}{(totalPrice + totalExpense).toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
         </div>
-        <div style={{ padding: '10px 12px', borderRadius: 8, background: netProfit >= 0 ? 'rgba(34,197,94,0.08)' : 'rgba(239,68,68,0.08)', textAlign: 'center', border: `1px solid ${netProfit >= 0 ? 'rgba(34,197,94,0.25)' : 'rgba(239,68,68,0.25)'}` }}>
+        <div style={{ padding: '10px 12px', borderRadius: 8, background: netProfit >= 0 ? 'rgba(34,197,94,0.08)' : 'rgba(239,68,68,0.08)', textAlign: 'center', border: `1px solid {sym}{netProfit >= 0 ? 'rgba(34,197,94,0.25)' : 'rgba(239,68,68,0.25)'}` }}>
           <div style={{ fontSize: '0.65rem', color: netProfit >= 0 ? '#22c55e' : '#ef4444', fontWeight: 600, marginBottom: 2 }}>NET PROFIT</div>
-          <div style={{ fontSize: '1.1rem', fontWeight: 800, color: netProfit >= 0 ? '#22c55e' : '#ef4444' }}>${Math.abs(netProfit).toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
+          <div style={{ fontSize: '1.1rem', fontWeight: 800, color: netProfit >= 0 ? '#22c55e' : '#ef4444' }}>{sym}{Math.abs(netProfit).toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
         </div>
       </div>
     </div>
@@ -233,6 +239,8 @@ const OrderModal = ({ isOpen, onClose, onAdd, onEdit, initialData, customers, us
         boxQuantity:   initialData.boxQuantity || '',
         purchasePrice: initialData.purchasePrice || '',
         salePrice:     initialData.salePrice || '',
+        currency:      initialData.currency || 'USD',
+        fxRate:        initialData.currency && initialData.currency !== 'USD' ? String(initialData.fxRate ?? '') : '',
         expense:       initialData.expense || '',
         week:          initialData.week || '',
         departureWeek: initialData.departureWeek || '',
@@ -319,6 +327,8 @@ const OrderModal = ({ isOpen, onClose, onAdd, onEdit, initialData, customers, us
         boxType: JSON.stringify(boxRows.filter(r => r.boxType || r.boxQty)),
         purchasePrice: totalPrice > 0 ? totalPrice : null,
         salePrice: clean(form.salePrice),
+        currency: form.currency,
+        fxRate: form.currency === 'USD' ? undefined : form.fxRate,
         expense: clean(form.expense),
         departureWeek: clean(form.departureWeek),
         arrivalWeek: clean(form.arrivalWeek),
@@ -382,7 +392,7 @@ const OrderModal = ({ isOpen, onClose, onAdd, onEdit, initialData, customers, us
                   <input className="ui-input" placeholder="Company" value={newCustomer.company} onChange={e => setNewCustomer(p => ({ ...p, company: e.target.value }))} />
                 </div>
               ) : (
-                <select className="ui-select" value={form.contactId} onChange={e => set('contactId', e.target.value)} style={{ width: '100%' }}>
+                <select className="ui-select" value={form.contactId} onChange={e => { const id = e.target.value; const cc = customers.find(c => c.id === id)?.currency; setForm(f => ({ ...f, contactId: id, ...(!initialData && cc ? { currency: cc, fxRate: '' } : {}) })); }} style={{ width: '100%' }}>
                   <option value="">-- Select Customer --</option>
                   {customers.map(c => <option key={c.id} value={c.id}>{c.name}{c.company && c.company !== 'N/A' ? ` — ${c.company}` : ''}</option>)}
                 </select>
@@ -413,6 +423,14 @@ const OrderModal = ({ isOpen, onClose, onAdd, onEdit, initialData, customers, us
               <Field label="GROWER">
                 <input className="ui-input" placeholder="Grower name" value={form.grower} onChange={e => set('grower', e.target.value)} />
               </Field>
+              <Field label="CURRENCY (prices of this offer)">
+                <select className="ui-select" value={form.currency} onChange={e => setForm(f => ({ ...f, currency: e.target.value, fxRate: '' }))}>
+                  {CURRENCIES.map(c => <option key={c} value={c}>{currencyLabel(c)}</option>)}
+                </select>
+              </Field>
+              {form.currency !== 'USD' && (
+                <FxRateField currency={form.currency} value={form.fxRate} onChange={v => set('fxRate', v)} />
+              )}
             </div>
           </div>
 
@@ -476,7 +494,7 @@ const OrderModal = ({ isOpen, onClose, onAdd, onEdit, initialData, customers, us
                   <tr style={{ borderTop: '2px solid var(--border-glass)', background: 'rgba(255,107,0,0.04)' }}>
                     <td colSpan={2} style={{ padding: '8px 12px', fontWeight: 700, fontSize: '0.78rem', color: 'var(--orange-primary)' }}>TOTALS</td>
                     <td style={{ padding: '8px 12px', fontWeight: 700, color: 'var(--text-primary)' }}>{totalBoxQty || '—'}</td>
-                    <td style={{ padding: '8px 12px', fontWeight: 700, color: '#22c55e' }}>{totalPrice > 0 ? `$${totalPrice.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}</td>
+                    <td style={{ padding: '8px 12px', fontWeight: 700, color: '#22c55e' }}>{totalPrice > 0 ? `${SYM[form.currency] || '$'}${totalPrice.toLocaleString('en-US', { minimumFractionDigits: 2 })}` : '—'}</td>
                     <td colSpan={2} style={{ padding: '8px 12px', fontWeight: 700, color: '#22c55e' }}>
                       {boxRows.reduce((s, r) => s + ((parseFloat(r.boxType) || 0) * (parseInt(r.boxQty) || 0)), 0) > 0
                         ? `${boxRows.reduce((s, r) => s + ((parseFloat(r.boxType) || 0) * (parseInt(r.boxQty) || 0)), 0).toLocaleString()} kg`
@@ -489,7 +507,7 @@ const OrderModal = ({ isOpen, onClose, onAdd, onEdit, initialData, customers, us
           </div>
 
           {/* P&L Calculator (inline) */}
-          <OrderPLCalculator totalPrice={totalPrice} totalBoxQty={totalBoxQty} />
+          <OrderPLCalculator totalPrice={totalPrice} totalBoxQty={totalBoxQty} currency={form.currency} />
 
           {/* Advance Payment */}
           <div>

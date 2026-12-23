@@ -17,7 +17,8 @@ import {
   ShieldCheck, FileSearch, Building2, Snowflake, DollarSign, TrendingUp, TrendingDown,
   Search, Paperclip, Upload, Download, Eye, Activity
 } from 'lucide-react';
-import { shipmentsApi, ordersApi, documentsApi, contactsApi, carriersApi } from '../services/api';
+import { shipmentsApi, ordersApi, documentsApi, contactsApi, carriersApi, fxApi } from '../services/api';
+import { CURRENCIES, currencyLabel, fmtMoney, usdOf, isForeign } from '../utils/money';
 import { formatDateUTC, formatFullDateUTC } from '../utils/dateUtils';
 
 // ─── Shipment Documents ───────────────────────────────────────────────────────
@@ -894,6 +895,23 @@ const AddExpenseModal = ({ shipmentId, shipment, expenses, editingExpense, onClo
   const [flagReason, setFlagReason] = useState(editingExpense?.flagReason || '');
   const [salesType, setSalesType] = useState(editingExpense?.salesType || SALES_TYPES[0]);
   const [saving, setSaving]     = useState(false);
+  // Currency of this entry (USD / EUR / CAD) + USD-per-unit rate. New entries start in the offer's currency.
+  const [currency, setCurrency] = useState(editingExpense?.currency || shipment?.order?.currency || 'USD');
+  const [fxRate, setFxRate]     = useState(editingExpense && editingExpense.currency !== 'USD' ? String(editingExpense.fxRate ?? '') : '');
+  const [fxNote, setFxNote]     = useState('');
+  const fxFor = isEdit ? editingExpense.createdAt : undefined;
+  useEffect(() => {
+    if (currency === 'USD') { setFxRate(''); setFxNote(''); return; }
+    // keep a saved rate when just opening an existing entry in its own currency
+    if (isEdit && currency === editingExpense.currency && fxRate) return;
+    let live = true;
+    setFxNote('Looking up rate…');
+    fxApi.rate(currency, fxFor ? new Date(fxFor).toISOString().slice(0, 10) : undefined)
+      .then(r => { if (live) { setFxRate(String(Number(r.rate).toFixed(6))); setFxNote(`ECB rate ${r.date}`); } })
+      .catch(e => { if (live) setFxNote(e.message || 'Rate unavailable — enter it manually'); });
+    return () => { live = false; };
+  }, [currency]); // eslint-disable-line react-hooks/exhaustive-deps
+  const usdPreview = currency !== 'USD' && parseFloat(amount) > 0 && parseFloat(fxRate) > 0 ? parseFloat(amount) * parseFloat(fxRate) : null;
 
   // Purchase of Goods — pre-fill box qty/price from the shipment's own data
   // (box count + the grower's purchase price from the linked offer) when
@@ -936,7 +954,8 @@ const AddExpenseModal = ({ shipmentId, shipment, expenses, editingExpense, onClo
         type, description, amount, boxQuantity: boxQty, boxPrice,
         tariffPercent: tariffPct, invoiceNumber: invoiceNum, isRevenue,
         flagged, flagReason: flagged ? flagReason : '',
-        salesType: type === 'CustomerPrice' ? salesType : ''
+        salesType: type === 'CustomerPrice' ? salesType : '',
+        currency, fxRate: currency === 'USD' ? undefined : fxRate
       };
       if (isEdit) {
         await shipmentsApi.updateExpense(shipmentId, editingExpense.id, payload);
@@ -1005,13 +1024,32 @@ const AddExpenseModal = ({ shipmentId, shipment, expenses, editingExpense, onClo
 
           <div>
             <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600, display: 'block', marginBottom: 6 }}>
-              AMOUNT ($){BOX_CALC_TYPES.includes(type) ? ' (auto-calculated)' : type === 'Tariff' ? ' (auto-calculated)' : ''}
+              AMOUNT ({currency}){BOX_CALC_TYPES.includes(type) ? ' (auto-calculated)' : type === 'Tariff' ? ' (auto-calculated)' : ''}
             </label>
             <input type="number" className="ui-input" placeholder="0.00" step="0.01"
               value={amount} onChange={e => setAmount(e.target.value)}
               style={{ width: '100%', background: (BOX_CALC_TYPES.includes(type) || type === 'Tariff') ? 'rgba(255,107,0,0.06)' : undefined }}
             />
           </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: currency === 'USD' ? '1fr' : '1fr 1fr', gap: 10 }}>
+            <div>
+              <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600, display: 'block', marginBottom: 6 }}>CURRENCY</label>
+              <select className="ui-select" value={currency} onChange={e => setCurrency(e.target.value)} style={{ width: '100%' }}>
+                {CURRENCIES.map(c => <option key={c} value={c}>{currencyLabel(c)}</option>)}
+              </select>
+            </div>
+            {currency !== 'USD' && (
+              <div>
+                <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600, display: 'block', marginBottom: 6 }}>1 {currency} = ? USD</label>
+                <input type="number" step="0.0001" className="ui-input" value={fxRate} onChange={e => { setFxRate(e.target.value); setFxNote('manual rate'); }} style={{ width: '100%' }} />
+                <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)', marginTop: 3 }}>{fxNote}</div>
+              </div>
+            )}
+          </div>
+          {usdPreview != null && (
+            <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#22c55e' }}>≈ {fmtMoney(usdPreview, 'USD')} USD</div>
+          )}
 
           <div>
             <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)', fontWeight: 600, display: 'block', marginBottom: 6 }}>DESCRIPTION (optional)</label>
@@ -1073,8 +1111,8 @@ const ExpensesPanel = ({ shipment, canEdit }) => {
   };
 
   const countable = expenses.filter(e => !INFORMATIONAL_TYPES.includes(e.type));
-  const totalExpenses = countable.filter(e => !e.isRevenue).reduce((s, e) => s + (e.amount || 0), 0);
-  const totalRevenue  = countable.filter(e => e.isRevenue).reduce((s, e) => s + (e.amount || 0), 0);
+  const totalExpenses = countable.filter(e => !e.isRevenue).reduce((s, e) => s + usdOf(e), 0); // USD equivalents
+  const totalRevenue  = countable.filter(e => e.isRevenue).reduce((s, e) => s + usdOf(e), 0);
   const netProfit     = totalRevenue - totalExpenses;
 
   const typeLabel = (t) => EXPENSE_TYPES.find(x => x.value === t)?.label || t;
@@ -1128,7 +1166,7 @@ const ExpensesPanel = ({ shipment, canEdit }) => {
                   <div style={{ fontSize: '0.7rem', color: '#ef4444', fontWeight: 600 }}>⚠ {exp.flagReason}</div>
                 )}
                 {BOX_CALC_TYPES.includes(exp.type) && exp.boxQuantity && (
-                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{exp.boxQuantity} boxes × ${exp.boxPrice}</div>
+                  <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{exp.boxQuantity} boxes × {fmtMoney(exp.boxPrice, exp.currency || 'USD')}</div>
                 )}
                 {exp.type === 'USDAExamFee' && exp.invoiceNumber && (
                   <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>Invoice: {exp.invoiceNumber}</div>
@@ -1136,7 +1174,8 @@ const ExpensesPanel = ({ shipment, canEdit }) => {
                 {exp.description && <div style={{ fontSize: '0.7rem', color: 'var(--text-muted)' }}>{exp.description}</div>}
               </div>
               <div style={{ fontWeight: 700, fontSize: '0.9rem', color: exp.type === 'ExpectedReturn' ? '#38bdf8' : exp.isRevenue ? '#22c55e' : 'var(--text-primary)', flexShrink: 0 }}>
-                {exp.isRevenue ? '+' : ''} ${(exp.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2 })}
+                {exp.isRevenue ? '+' : ''} {fmtMoney(exp.amount, exp.currency || 'USD')}
+                {isForeign(exp) && <div style={{ fontSize: '0.7rem', fontWeight: 600, color: 'var(--text-muted)', textAlign: 'right' }}>≈ {fmtMoney(usdOf(exp), 'USD')}</div>}
               </div>
               {canEdit && (
                 <div style={{ display: 'flex', gap: 2 }}>

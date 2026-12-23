@@ -1,6 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { TrendingUp, TrendingDown, DollarSign, ShoppingBag, Ship, BarChart3, RefreshCw } from 'lucide-react';
 import { shipmentsApi, ordersApi } from '../services/api';
+import { usdOf, fmtMoney, isForeign } from '../utils/money';
+
+// Every figure on this page is in USD: EUR / CAD entries use their stored USD equivalent / rate.
+const fxOf = (o) => o.fxRate || 1;
 
 const fmt = (n) => `$${(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const fmtK = (n) => {
@@ -90,21 +94,21 @@ const PLPage = ({ selectedCompany }) => {
   // ── Revenue = isRevenue expenses + sale price of orders ──────
   const revenueFromExpenses = filteredExpenses
     .filter(e => e.isRevenue)
-    .reduce((s, e) => s + (e.amount || 0), 0);
+    .reduce((s, e) => s + usdOf(e), 0);
 
   const revenueFromOrders = filteredOrders
-    .reduce((s, o) => s + ((o.salePrice || 0) * (o.boxQuantity || 0)), 0);
+    .reduce((s, o) => s + ((o.salePrice || 0) * (o.boxQuantity || 0) * fxOf(o)), 0);
 
   const totalRevenue = revenueFromExpenses + revenueFromOrders;
 
   // ── Cost of goods = purchase price × qty from orders ─────────
   const costOfGoods = filteredOrders
-    .reduce((s, o) => s + ((o.purchasePrice || 0) * (o.boxQuantity || 0)), 0);
+    .reduce((s, o) => s + ((o.purchasePrice || 0) * (o.boxQuantity || 0) * fxOf(o)), 0);
 
   // ── Operating expenses (non-revenue shipment expenses) ────────
   const operatingExpenses = filteredExpenses
     .filter(e => !e.isRevenue)
-    .reduce((s, e) => s + (e.amount || 0), 0);
+    .reduce((s, e) => s + usdOf(e), 0);
 
   const totalExpenses = costOfGoods + operatingExpenses;
   const grossProfit   = totalRevenue - costOfGoods;
@@ -114,7 +118,7 @@ const PLPage = ({ selectedCompany }) => {
   // ── Expense breakdown by type ─────────────────────────────────
   const expenseByType = {};
   filteredExpenses.filter(e => !e.isRevenue).forEach(e => {
-    expenseByType[e.type] = (expenseByType[e.type] || 0) + (e.amount || 0);
+    expenseByType[e.type] = (expenseByType[e.type] || 0) + usdOf(e);
   });
 
   // ── Per-shipment summary ──────────────────────────────────────
@@ -122,8 +126,8 @@ const PLPage = ({ selectedCompany }) => {
     .filter(s => filterDate(s.createdAt))
     .map(s => {
       const sExpenses = filteredExpenses.filter(e => e.shipmentId === s.id);
-      const rev  = sExpenses.filter(e => e.isRevenue).reduce((a, e) => a + e.amount, 0);
-      const cost = sExpenses.filter(e => !e.isRevenue).reduce((a, e) => a + e.amount, 0);
+      const rev  = sExpenses.filter(e => e.isRevenue).reduce((a, e) => a + usdOf(e), 0);
+      const cost = sExpenses.filter(e => !e.isRevenue).reduce((a, e) => a + usdOf(e), 0);
       const pl   = rev - cost;
       return { ...s, rev, cost, pl, hasData: sExpenses.length > 0 };
     })
@@ -265,15 +269,15 @@ const PLPage = ({ selectedCompany }) => {
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem' }}>
                 <thead>
                   <tr style={{ background: 'rgba(255,255,255,0.04)' }}>
-                    {['Ref', 'Product', 'Variety', 'Qty', 'Purchase $/box', 'Sale $/box', 'Purchase Total', 'Sale Total', 'Gross Profit'].map(h => (
+                    {['Ref', 'Product', 'Variety', 'Qty', 'Purchase $/box (USD)', 'Sale $/box (USD)', 'Purchase Total', 'Sale Total', 'Gross Profit'].map(h => (
                       <th key={h} style={{ padding: '8px 12px', textAlign: 'left', color: 'var(--text-muted)', fontWeight: 600, fontSize: '0.72rem', whiteSpace: 'nowrap', borderBottom: '1px solid var(--border-glass-light)' }}>{h}</th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {filteredOrders.map((o, i) => {
-                    const purchaseTotal = (o.purchasePrice || 0) * (o.boxQuantity || 0);
-                    const saleTotal     = (o.salePrice || 0)    * (o.boxQuantity || 0);
+                    const purchaseTotal = (o.purchasePrice || 0) * (o.boxQuantity || 0) * fxOf(o);
+                    const saleTotal     = (o.salePrice || 0)    * (o.boxQuantity || 0) * fxOf(o);
                     const gp            = saleTotal - purchaseTotal;
                     return (
                       <tr key={o.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.04)', background: i % 2 === 0 ? 'transparent' : 'rgba(255,255,255,0.01)' }}>
@@ -281,8 +285,8 @@ const PLPage = ({ selectedCompany }) => {
                         <td style={{ padding: '8px 12px' }}>{o.product}</td>
                         <td style={{ padding: '8px 12px', color: 'var(--text-muted)' }}>{o.variety}</td>
                         <td style={{ padding: '8px 12px', fontWeight: 600 }}>{(o.boxQuantity || 0).toLocaleString()}</td>
-                        <td style={{ padding: '8px 12px', color: '#f59e0b' }}>{o.purchasePrice ? fmt(o.purchasePrice) : '—'}</td>
-                        <td style={{ padding: '8px 12px', color: '#22c55e' }}>{o.salePrice ? fmt(o.salePrice) : '—'}</td>
+                        <td style={{ padding: '8px 12px', color: '#f59e0b' }}>{o.purchasePrice ? fmt(o.purchasePrice * fxOf(o)) : '—'}{o.purchasePrice && isForeign(o) ? <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>{fmtMoney(o.purchasePrice, o.currency)}</div> : null}</td>
+                        <td style={{ padding: '8px 12px', color: '#22c55e' }}>{o.salePrice ? fmt(o.salePrice * fxOf(o)) : '—'}{o.salePrice && isForeign(o) ? <div style={{ fontSize: '0.68rem', color: 'var(--text-muted)' }}>{fmtMoney(o.salePrice, o.currency)}</div> : null}</td>
                         <td style={{ padding: '8px 12px', color: '#ef4444', fontWeight: 600 }}>{purchaseTotal > 0 ? fmt(purchaseTotal) : '—'}</td>
                         <td style={{ padding: '8px 12px', color: '#22c55e', fontWeight: 600 }}>{saleTotal > 0 ? fmt(saleTotal) : '—'}</td>
                         <td style={{ padding: '8px 12px', fontWeight: 700, color: gp >= 0 ? '#22c55e' : '#ef4444' }}>

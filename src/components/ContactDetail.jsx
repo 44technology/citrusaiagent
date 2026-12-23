@@ -5,6 +5,7 @@ import AddShipmentModal from './AddShipmentModal';
 import OrderModal from './OrderModal';
 import { contactsApi, campaignApi, shipmentsApi, ordersApi, customerProgramsApi, followUpsApi } from '../services/api';
 import { PRODUCTS } from '../constants/products';
+import { CURRENCIES, currencyLabel } from '../utils/money';
 
 const CATEGORY_OPTIONS = ['Cat 1', 'Cat 1.5', 'Cat 2'];
 
@@ -243,6 +244,7 @@ const ContactDetail = ({ contact, onBack, onPromote, onRefresh }) => {
       lineOfCredit: localContact.lineOfCredit ?? '',
       openBalance:  localContact.openBalance  ?? '',
       termDays:     localContact.termDays     ?? '',
+      currency:     localContact.currency     || 'USD',
     });
     setIsEditing(true);
   };
@@ -518,6 +520,17 @@ const ContactDetail = ({ contact, onBack, onPromote, onRefresh }) => {
                     <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>
                       {localContact.termDays != null ? `${localContact.termDays} days` : '—'}
                     </div>
+                  )}
+                </div>
+                {/* Default currency for new offers / invoices */}
+                <div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', fontWeight: 600, marginBottom: 4 }}>DEFAULT CURRENCY</div>
+                  {isEditing ? (
+                    <select className="ui-select" value={editData.currency || 'USD'} onChange={e => handleEditChange('currency', e.target.value)}>
+                      {CURRENCIES.map(c => <option key={c} value={c}>{currencyLabel(c)}</option>)}
+                    </select>
+                  ) : (
+                    <div style={{ fontWeight: 600, fontSize: '0.9rem' }}>{localContact.currency || 'USD'}</div>
                   )}
                 </div>
               </div>

@@ -2,6 +2,11 @@ import React, { useState, useEffect } from 'react';
 import { X, FileSpreadsheet, Loader2, Save } from 'lucide-react';
 import ExcelJS from 'exceljs';
 import { aosApi } from '../services/api';
+import { usdOf, fmtMoney, isForeign } from '../utils/money';
+
+// The Account of Sale is stated in USD: EUR / CAD entries are shown at their stored USD equivalent,
+// with the original amount and rate noted next to the line.
+const nativeNote = (e) => (isForeign(e) ? `${fmtMoney(e.amount, e.currency)} @ ${Number(e.fxRate).toFixed(4)}` : '');
 
 const fmt = (n) => (n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -32,8 +37,8 @@ const AccountOfSaleModal = ({ shipment, onClose, onSaved }) => {
   const revenueLines = countable.filter(e => e.isRevenue);
   const expenseLines = countable.filter(e => !e.isRevenue);
 
-  const totalRevenue = revenueLines.reduce((s, e) => s + (e.amount || 0), 0);
-  const totalExpenses = expenseLines.reduce((s, e) => s + (e.amount || 0), 0);
+  const totalRevenue = revenueLines.reduce((s, e) => s + usdOf(e), 0);
+  const totalExpenses = expenseLines.reduce((s, e) => s + usdOf(e), 0);
 
   const [form, setForm] = useState({
     aosNumber: shipment.order?.referenceId || shipment.shipmentRefId || '',
@@ -110,12 +115,12 @@ const AccountOfSaleModal = ({ shipment, onClose, onSaved }) => {
     ws.addRow([]);
 
     ws.addRow(['REVENUE', 'DESCRIPTION', 'AMOUNT']).font = { bold: true };
-    revenueLines.forEach(e => ws.addRow(['', e.description || TYPE_LABEL[e.type] || e.type, money(e.amount)]));
+    revenueLines.forEach(e => ws.addRow(['', `${e.description || TYPE_LABEL[e.type] || e.type}${nativeNote(e) ? ` (${nativeNote(e)})` : ''}`, money(usdOf(e))]));
     const revRow = ws.addRow(['', 'TOTAL REVENUE', money(totalRevenue)]); bold(revRow.getCell(2)); bold(revRow.getCell(3));
     ws.addRow([]);
 
     ws.addRow(['EXPENSES', 'DESCRIPTION', 'AMOUNT']).font = { bold: true };
-    expenseLines.forEach(e => ws.addRow(['', e.description || TYPE_LABEL[e.type] || e.type, money(e.amount)]));
+    expenseLines.forEach(e => ws.addRow(['', `${e.description || TYPE_LABEL[e.type] || e.type}${nativeNote(e) ? ` (${nativeNote(e)})` : ''}`, money(usdOf(e))]));
     if (adminFee > 0) ws.addRow(['', `Operational / Admin Fee (${form.adminFeePct}%)`, money(adminFee)]);
     const expRow = ws.addRow(['', 'TOTAL EXPENSES', money(totalExpenses + adminFee)]); bold(expRow.getCell(2)); bold(expRow.getCell(3));
     ws.addRow([]);
@@ -189,7 +194,7 @@ const AccountOfSaleModal = ({ shipment, onClose, onSaved }) => {
               {revenueLines.length === 0 ? (
                 <Empty text="No revenue entries yet — add them from Shipment Detail → Expenses & Revenue." />
               ) : revenueLines.map(e => (
-                <Row key={e.id} label={e.description || TYPE_LABEL[e.type] || e.type} value={e.amount} color="#6FCB8C" />
+                <Row key={e.id} label={e.description || TYPE_LABEL[e.type] || e.type} sub={nativeNote(e) || null} value={usdOf(e)} color="#6FCB8C" />
               ))}
               <Row bold label="TOTAL REVENUE" value={totalRevenue} color="#6FCB8C" />
             </Section>
@@ -201,8 +206,8 @@ const AccountOfSaleModal = ({ shipment, onClose, onSaved }) => {
               ) : expenseLines.map(e => (
                 <Row key={e.id}
                   label={e.description || TYPE_LABEL[e.type] || e.type}
-                  sub={e.type === 'PurchaseOfGoods' && e.boxQuantity ? `${e.boxQuantity} boxes × $${fmt(e.boxPrice)}` : null}
-                  value={e.amount} color="#E0AC4C" />
+                  sub={[e.type === 'PurchaseOfGoods' && e.boxQuantity ? `${e.boxQuantity} boxes × ${fmtMoney(e.boxPrice, e.currency || 'USD')}` : '', nativeNote(e)].filter(Boolean).join(' · ') || null}
+                  value={usdOf(e)} color="#E0AC4C" />
               ))}
               <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 0' }}>
                 <span style={{ flex: 1, fontSize: '0.8rem', color: 'var(--text-muted)' }}>Operational / Admin Fee</span>
