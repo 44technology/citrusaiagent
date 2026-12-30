@@ -158,6 +158,13 @@ export const customerProgramsApi = {
 };
 
 // ─── Follow-up tracker (admin only) ──────────────────
+export const priceListsApi = {
+  getAll: (market) => request(`/price-lists?market=${encodeURIComponent(market)}`),
+  create: (data) => request('/price-lists', { method: 'POST', body: JSON.stringify(data) }),
+  update: (id, data) => request(`/price-lists/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  delete: (id) => request(`/price-lists/${id}`, { method: 'DELETE' }),
+};
+
 export const followUpsApi = {
   getAll: () => request('/follow-ups'),
   create: (data) => request('/follow-ups', { method: 'POST', body: JSON.stringify(data) }),

@@ -24,6 +24,7 @@ import productRoutes from './routes/products.js';
 import orderRequestRoutes from './routes/orderRequests.js';
 import marketDataRoutes from './routes/marketData.js';
 import { restrictMarketRole } from './middleware/marketRole.js';
+import priceListRoutes from './routes/priceLists.js';
 import { startMarketDataScheduler } from './services/marketData.js';
 import publicOrderRequestRoutes from './routes/publicOrderRequests.js';
 
@@ -71,6 +72,7 @@ app.use('/api/ports', portRoutes);
 app.use('/api/customer-programs', customerProgramRoutes);
 app.use('/api/follow-ups', followUpRoutes);
 app.use('/api/fx', fxRoutes);
+app.use('/api/price-lists', priceListRoutes);
 app.use('/api/carriers', carrierRoutes);
 app.use('/api/aos', aosRoutes);
 app.use('/api/products', productRoutes);

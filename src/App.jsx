@@ -21,6 +21,7 @@ import ProductsPage from './pages/ProductsPage';
 import OrderRequestsPage from './pages/OrderRequestsPage';
 import MarketDataPage from './pages/MarketDataPage';
 import FollowUpPage from './pages/FollowUpPage';
+import PricingPage from './pages/PricingPage';
 import PublicOrderRequestPage from './pages/PublicOrderRequestPage';
 
 // Protected Route Component
@@ -36,7 +37,7 @@ const TAB_TO_PATH = {
   products: '/products',
   orderRequests: '/order-requests',
   accounting: '/accounting', outreach: '/outreach', documents: '/documents',
-  analytics: '/pl', market: '/market', followups: '/follow-ups', settings: '/settings',
+  analytics: '/pl', market: '/market', followups: '/follow-ups', pricing: '/pricing', settings: '/settings',
 };
 const PATH_TO_TAB = Object.fromEntries(Object.entries(TAB_TO_PATH).map(([k, v]) => [v, k]));
 
@@ -54,7 +55,7 @@ function AppInner({ isAuthenticated, selectedCompany, handleLogout, handleSwitch
   const isMarketRole = role === 'market' || role.startsWith('market ');
   if (isMarketRole && activeTab !== 'market') return <Navigate to="/market" replace />;
   // Follow-ups: internal staff only, never customer-portal or market accounts (the server enforces this too)
-  if (activeTab === 'followups' && (role === 'customer' || isMarketRole)) return <Navigate to="/leads" replace />;
+  if ((activeTab === 'followups' || activeTab === 'pricing') && (role === 'customer' || isMarketRole)) return <Navigate to="/leads" replace />;
 
   return (
     <>
@@ -99,6 +100,7 @@ function AppInner({ isAuthenticated, selectedCompany, handleLogout, handleSwitch
             {activeTab === 'analytics' && <PLPage selectedCompany={selectedCompany} />}
             {activeTab === 'market' && <MarketDataPage />}
             {activeTab === 'followups' && <FollowUpPage />}
+            {activeTab === 'pricing' && <PricingPage />}
             {activeTab === 'settings' && <SettingsPage />}
           </div>
         </main>

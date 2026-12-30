@@ -651,3 +651,40 @@ model FxRate {
 
   @@unique([date, currency])
 }
+
+// Weekly price list sent to buyers, one per market and week; past weeks are kept as price history.
+model PriceList {
+  id        String          @id @default(uuid())
+  companyId String
+  market    String          // US | CANADA | EUROPE | UK
+  weekStart DateTime        // Monday of the week (UTC date)
+  currency  String          @default("USD")
+  terms     String?         // terms / location line
+  notes     String?
+  createdBy String?
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+  items     PriceListItem[]
+
+  @@unique([companyId, market, weekStart])
+}
+
+model PriceListItem {
+  id            String    @id @default(uuid())
+  priceListId   String
+  itemCode      String?
+  product       String?
+  variety       String?
+  salesUnit     String?
+  origin        String?
+  size          String?
+  availableQty  String?
+  price         Float?    // blank = pending quotation
+  deliveryTerms String?
+  grade         String?
+  packingNotes  String?
+  sortOrder     Int       @default(0)
+  priceList     PriceList @relation(fields: [priceListId], references: [id], onDelete: Cascade)
+
+  @@index([priceListId])
+}

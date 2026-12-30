@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Users, BarChart3, Settings, CheckCircle2, LogOut, ShoppingBag, Receipt, FolderOpen, Leaf, Navigation, Mail, ChevronDown, List, Anchor, Truck, Citrus, ClipboardList, TrendingUp } from 'lucide-react';
+import { Users, BarChart3, Settings, CheckCircle2, LogOut, ShoppingBag, Receipt, FolderOpen, Leaf, Navigation, Mail, ChevronDown, List, Anchor, Truck, Citrus, ClipboardList, Tag, TrendingUp } from 'lucide-react';
 import '../index.css';
 
 const COMPANIES = [
@@ -26,6 +26,7 @@ const Sidebar = ({ activeTab, setActiveTab, onLogout, company, onSwitchCompany, 
     { id: 'documents',  label: 'Documents',  icon: FolderOpen },
     { id: 'analytics',  label: 'P&L',        icon: BarChart3 },
     { id: 'market',     label: 'Market Data', icon: TrendingUp },
+    { id: 'pricing',    label: 'Weekly Pricing', icon: Tag, internalOnly: true },
     { id: 'followups',  label: 'Follow-ups', icon: ClipboardList, internalOnly: true },
     { id: 'settings',   label: 'Settings',   icon: Settings },
   ];
